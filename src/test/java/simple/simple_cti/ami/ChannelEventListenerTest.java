@@ -1,0 +1,329 @@
+package simple.simple_cti.ami;
+
+import org.asteriskjava.manager.ManagerConnection;
+import org.asteriskjava.manager.event.BridgeEnterEvent;
+import org.asteriskjava.manager.event.BridgeLeaveEvent;
+import org.asteriskjava.manager.event.CdrEvent;
+import org.asteriskjava.manager.event.HangupEvent;
+import org.asteriskjava.manager.event.NewChannelEvent;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.junit.jupiter.MockitoExtension;
+import simple.simple_cti.dto.ChannelInfo;
+import simple.simple_cti.service.ChannelMonitorService;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+/**
+ * ChannelEventListener 단위 테스트
+ *
+ * [A방식 Mock 전략]
+ * - ChannelEventListener: 실제 객체 — AMI 채널 이벤트 처리 및 channelMap 상태 관리가 실제로 실행됨
+ * - AmiConnectionManager: Mockito.mock() — @PostConstruct 리스너 등록 검증 및 ManagerConnection 제어
+ * - ManagerConnection: Mockito.mock() — AMI 경계
+ * - ChannelMonitorService: Mockito.mock() — SSE Push 경계
+ *
+ * 비동기(executorService.submit) 처리 검증: Mockito timeout(1000)으로 최대 1초 대기
+ */
+@ExtendWith(MockitoExtension.class)
+class ChannelEventListenerTest {
+
+    private AmiConnectionManager amiConnectionManager;
+    private ChannelMonitorService channelMonitorService;
+    private ManagerConnection managerConnection;
+    private ChannelEventListener channelEventListener;
+
+    @BeforeEach
+    void setUp() {
+        amiConnectionManager = mock(AmiConnectionManager.class);
+        channelMonitorService = mock(ChannelMonitorService.class);
+        managerConnection = mock(ManagerConnection.class);
+        channelEventListener = new ChannelEventListener(amiConnectionManager, channelMonitorService);
+    }
+
+    @AfterEach
+    void tearDown() {
+        channelEventListener.cleanup();
+    }
+
+    // -------------------------------------------------------------------------
+    // init()
+    // -------------------------------------------------------------------------
+
+    @Test
+    void init_AMI가_연결된_상태이면_리스너를_등록한다() {
+        // Given
+        when(amiConnectionManager.getManagerConnection()).thenReturn(managerConnection);
+
+        // When
+        channelEventListener.init();
+
+        // Then
+        verify(managerConnection).addEventListener(channelEventListener);
+    }
+
+    @Test
+    void init_AMI_연결이_null이면_리스너를_등록하지_않는다() {
+        // Given
+        when(amiConnectionManager.getManagerConnection()).thenReturn(null);
+
+        // When & Then
+        assertDoesNotThrow(() -> channelEventListener.init());
+        verify(managerConnection, never()).addEventListener(any());
+    }
+
+    // -------------------------------------------------------------------------
+    // NewChannelEvent
+    // -------------------------------------------------------------------------
+
+    @Test
+    void onManagerEvent_NewChannelEvent_수신시_채널맵에_등록하고_SSE로_전송한다() {
+        // Given
+        NewChannelEvent event = buildNewChannelEvent("1712345678.1", "1712345678.0", "PJSIP/5005-00000001");
+        ArgumentCaptor<ChannelInfo> captor = ArgumentCaptor.forClass(ChannelInfo.class);
+
+        // When
+        channelEventListener.onManagerEvent(event);
+
+        // Then
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(captor.capture());
+        ChannelInfo pushed = captor.getValue();
+        assertEquals("1712345678.1", pushed.getUniqueId());
+        assertEquals("1712345678.0", pushed.getLinkedId());
+        assertEquals("PJSIP/5005-00000001", pushed.getChannel());
+        assertEquals("5005", pushed.getCallerIdNum());
+        assertEquals("Agent", pushed.getCallerIdName());
+        assertEquals("01012345678", pushed.getConnectedLineNum());
+        assertEquals("Customer", pushed.getConnectedLineName());
+        assertEquals("4", pushed.getChannelState());
+        assertEquals("Ring", pushed.getChannelStateDesc());
+        assertEquals("outbound_sample", pushed.getContext());
+        assertEquals("01012345678", pushed.getExten());
+        assertEquals("NewChannel", pushed.getEventType());
+        assertSame(pushed, channelEventListener.getChannelMap().get("1712345678.1"));
+    }
+
+    @Test
+    void onManagerEvent_NewChannelEvent의_uniqueId가_null이면_무시한다() {
+        // Given
+        NewChannelEvent event = new NewChannelEvent(this);
+        event.setUniqueId(null);
+        event.setChannel("PJSIP/5005-00000001");
+
+        // When
+        channelEventListener.onManagerEvent(event);
+
+        // Then
+        verify(channelMonitorService, after(200).never()).pushChannelUpdate(any());
+        assertTrue(channelEventListener.getChannelMap().isEmpty());
+    }
+
+    // -------------------------------------------------------------------------
+    // HangupEvent
+    // -------------------------------------------------------------------------
+
+    @Test
+    void onManagerEvent_HangupEvent_수신시_기존_채널을_맵에서_제거하고_종료정보를_전송한다() {
+        // Given: 먼저 NewChannelEvent로 채널 등록 완료 대기
+        NewChannelEvent newEvent = buildNewChannelEvent("1712345678.2", "1712345678.0", "PJSIP/5005-00000002");
+        channelEventListener.onManagerEvent(newEvent);
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(any(ChannelInfo.class));
+        assertTrue(channelEventListener.getChannelMap().containsKey("1712345678.2"));
+
+        reset(channelMonitorService);
+
+        HangupEvent hangupEvent = new HangupEvent(this);
+        hangupEvent.setUniqueId("1712345678.2");
+        hangupEvent.setChannel("PJSIP/5005-00000002");
+        hangupEvent.setCause(16);
+        hangupEvent.setCauseTxt("Normal Clearing");
+        ArgumentCaptor<ChannelInfo> captor = ArgumentCaptor.forClass(ChannelInfo.class);
+
+        // When
+        channelEventListener.onManagerEvent(hangupEvent);
+
+        // Then
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(captor.capture());
+        ChannelInfo pushed = captor.getValue();
+        assertEquals("1712345678.2", pushed.getUniqueId());
+        assertEquals("1712345678.0", pushed.getLinkedId());
+        assertEquals("Hangup", pushed.getChannelStateDesc());
+        assertEquals("Hangup", pushed.getEventType());
+        assertEquals(16, pushed.getCause());
+        assertEquals("Normal Clearing", pushed.getCauseTxt());
+        assertFalse(channelEventListener.getChannelMap().containsKey("1712345678.2"));
+    }
+
+    @Test
+    void onManagerEvent_HangupEvent_수신시_맵에_없는_채널도_종료이벤트를_전송한다() {
+        // Given
+        HangupEvent hangupEvent = new HangupEvent(this);
+        hangupEvent.setUniqueId("1712345678.99");
+        hangupEvent.setLinkedId("1712345678.90");
+        hangupEvent.setChannel("PJSIP/trunk-00000099");
+        hangupEvent.setCallerIdNum("01099998888");
+        hangupEvent.setCause(17);
+        hangupEvent.setCauseTxt("User busy");
+        ArgumentCaptor<ChannelInfo> captor = ArgumentCaptor.forClass(ChannelInfo.class);
+
+        // When
+        channelEventListener.onManagerEvent(hangupEvent);
+
+        // Then
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(captor.capture());
+        ChannelInfo pushed = captor.getValue();
+        assertEquals("1712345678.99", pushed.getUniqueId());
+        assertEquals("1712345678.90", pushed.getLinkedId());
+        assertEquals("PJSIP/trunk-00000099", pushed.getChannel());
+        assertEquals("01099998888", pushed.getCallerIdNum());
+        assertEquals("Hangup", pushed.getEventType());
+        assertEquals(17, pushed.getCause());
+        assertEquals("User busy", pushed.getCauseTxt());
+    }
+
+    // -------------------------------------------------------------------------
+    // BridgeEnterEvent
+    // -------------------------------------------------------------------------
+
+    @Test
+    void onManagerEvent_BridgeEnterEvent_수신시_브리지정보와_Up_상태를_설정하고_전송한다() {
+        // Given: 기존 채널 등록
+        NewChannelEvent newEvent = buildNewChannelEvent("1712345678.3", "1712345678.0", "PJSIP/5005-00000003");
+        channelEventListener.onManagerEvent(newEvent);
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(any(ChannelInfo.class));
+        reset(channelMonitorService);
+
+        BridgeEnterEvent bridgeEvent = new BridgeEnterEvent(this);
+        bridgeEvent.setUniqueId("1712345678.3");
+        bridgeEvent.setChannel("PJSIP/5005-00000003");
+        bridgeEvent.setBridgeUniqueId("bridge-uuid-123");
+        bridgeEvent.setBridgeNumChannels(2);
+        ArgumentCaptor<ChannelInfo> captor = ArgumentCaptor.forClass(ChannelInfo.class);
+
+        // When
+        channelEventListener.onManagerEvent(bridgeEvent);
+
+        // Then
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(captor.capture());
+        ChannelInfo pushed = captor.getValue();
+        assertEquals("bridge-uuid-123", pushed.getBridgeUniqueId());
+        assertEquals(2, pushed.getBridgeNumChannels());
+        assertEquals("Up", pushed.getChannelStateDesc());
+        assertEquals("BridgeEnter", pushed.getEventType());
+        assertEquals("bridge-uuid-123", channelEventListener.getChannelMap().get("1712345678.3").getBridgeUniqueId());
+    }
+
+    @Test
+    void onManagerEvent_BridgeEnterEvent_수신시_맵에_없는_채널은_신규_생성하여_등록한다() {
+        // Given
+        BridgeEnterEvent bridgeEvent = new BridgeEnterEvent(this);
+        bridgeEvent.setUniqueId("1712345678.4");
+        bridgeEvent.setLinkedId("1712345678.0");
+        bridgeEvent.setChannel("PJSIP/trunk-00000004");
+        bridgeEvent.setCallerIdNum("01012345678");
+        bridgeEvent.setBridgeUniqueId("bridge-uuid-456");
+        bridgeEvent.setBridgeNumChannels(2);
+        ArgumentCaptor<ChannelInfo> captor = ArgumentCaptor.forClass(ChannelInfo.class);
+
+        // When
+        channelEventListener.onManagerEvent(bridgeEvent);
+
+        // Then
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(captor.capture());
+        ChannelInfo pushed = captor.getValue();
+        assertEquals("1712345678.4", pushed.getUniqueId());
+        assertEquals("1712345678.0", pushed.getLinkedId());
+        assertEquals("bridge-uuid-456", pushed.getBridgeUniqueId());
+        assertEquals("Up", pushed.getChannelStateDesc());
+        assertEquals("BridgeEnter", pushed.getEventType());
+        assertTrue(channelEventListener.getChannelMap().containsKey("1712345678.4"));
+    }
+
+    // -------------------------------------------------------------------------
+    // BridgeLeaveEvent
+    // -------------------------------------------------------------------------
+
+    @Test
+    void onManagerEvent_BridgeLeaveEvent_수신시_브리지ID를_초기화하고_전송한다() {
+        // Given: 브리지에 진입한 채널 준비
+        BridgeEnterEvent enterEvent = new BridgeEnterEvent(this);
+        enterEvent.setUniqueId("1712345678.5");
+        enterEvent.setLinkedId("1712345678.0");
+        enterEvent.setChannel("PJSIP/5005-00000005");
+        enterEvent.setBridgeUniqueId("bridge-uuid-789");
+        enterEvent.setBridgeNumChannels(2);
+        channelEventListener.onManagerEvent(enterEvent);
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(any(ChannelInfo.class));
+        reset(channelMonitorService);
+
+        BridgeLeaveEvent leaveEvent = new BridgeLeaveEvent(this);
+        leaveEvent.setUniqueId("1712345678.5");
+        leaveEvent.setChannel("PJSIP/5005-00000005");
+        leaveEvent.setBridgeUniqueId("bridge-uuid-789");
+        ArgumentCaptor<ChannelInfo> captor = ArgumentCaptor.forClass(ChannelInfo.class);
+
+        // When
+        channelEventListener.onManagerEvent(leaveEvent);
+
+        // Then
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(captor.capture());
+        ChannelInfo pushed = captor.getValue();
+        assertNull(pushed.getBridgeUniqueId());
+        assertEquals("BridgeLeave", pushed.getChannelStateDesc());
+        assertEquals("BridgeLeave", pushed.getEventType());
+    }
+
+    @Test
+    void onManagerEvent_BridgeLeaveEvent_수신시_맵에_없는_채널은_무시한다() {
+        // Given
+        BridgeLeaveEvent leaveEvent = new BridgeLeaveEvent(this);
+        leaveEvent.setUniqueId("unknown-channel-id");
+        leaveEvent.setChannel("PJSIP/unknown");
+
+        // When
+        channelEventListener.onManagerEvent(leaveEvent);
+
+        // Then
+        verify(channelMonitorService, after(200).never()).pushChannelUpdate(any());
+    }
+
+    // -------------------------------------------------------------------------
+    // 기타 이벤트
+    // -------------------------------------------------------------------------
+
+    @Test
+    void onManagerEvent_관련없는_이벤트는_무시한다() {
+        // Given
+        CdrEvent cdrEvent = new CdrEvent(this);
+
+        // When
+        channelEventListener.onManagerEvent(cdrEvent);
+
+        // Then
+        verify(channelMonitorService, after(200).never()).pushChannelUpdate(any());
+    }
+
+    // -------------------------------------------------------------------------
+    // Helper
+    // -------------------------------------------------------------------------
+
+    private NewChannelEvent buildNewChannelEvent(String uniqueId, String linkedId, String channel) {
+        NewChannelEvent event = new NewChannelEvent(this);
+        event.setUniqueId(uniqueId);
+        event.setLinkedid(linkedId);
+        event.setChannel(channel);
+        event.setCallerIdNum("5005");
+        event.setCallerIdName("Agent");
+        event.setConnectedLineNum("01012345678");
+        event.setConnectedLineName("Customer");
+        event.setChannelState(4);
+        event.setChannelStateDesc("Ring");
+        event.setContext("outbound_sample");
+        event.setExten("01012345678");
+        return event;
+    }
+}
