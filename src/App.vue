@@ -89,8 +89,6 @@
           </span>
           <span>통화 이력</span>
         </button>
-
-        </button>
       </nav>
 
       <div class="sidebar-footer">
