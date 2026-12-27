@@ -12,7 +12,7 @@ import simple.simple_cti.service.ChannelMonitorService;
 
 @RestController
 @RequestMapping("/api")
-@CrossOrigin("*") // 프론트엔드 직접 연결 허용
+@CrossOrigin(originPatterns = "*") // 프론트엔드 직접 연결 허용 (WebConfig allowCredentials=true 호환)
 public class ChannelController {
 
     private static final Logger logger = LoggerFactory.getLogger(ChannelController.class);

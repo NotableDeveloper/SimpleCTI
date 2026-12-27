@@ -93,7 +93,7 @@ public class ChannelMonitorService {
                 emitter.send(SseEmitter.event()
                         .name("channel-update")
                         .data(jsonPayload));
-            } catch (IOException e) {
+            } catch (IOException | IllegalStateException e) {
                 log.debug("SSE send failed, marking emitter for removal: {}", e.getMessage());
                 deadEmitters.add(emitter);
             }
