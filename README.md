@@ -1,65 +1,79 @@
-# SimpleCTI
+# SimpleCTI Application
 
-SimpleCTI는 Spring Boot와 Asterisk를 연동하여 웹 기반 CTI(Computer Telephony Integration) 기능을 제공하는 프로젝트입니다. 사용자는 웹 화면을 통해 전화를 걸 수 있습니다.
+SimpleCTI의 Spring Boot 백엔드 모듈이다. Asterisk Manager Interface(AMI)와 연동하여 아웃바운드 발신/종료, 통화 녹음 관리, CDR(통화 이력) 저장·조회, 실시간 채널 모니터링(SSE) 기능을 제공한다.
 
 ## 주요 기능
 
-- **Asterisk Manager Interface (AMI) 연동**: Spring 애플리케이션 시작 시 자동으로 Asterisk에 연결하고, 안전하게 연결을 종료합니다.
-- **웹 기반 전화 발신**: 웹 페이지에서 전화번호를 입력하여 지정된 번호로 전화를 발신하는 기능을 제공합니다.
+- **Asterisk AMI 연동 & 헬스체크**: 애플리케이션 시작 시 AMI에 자동 로그인하고 종료 시 안전하게 로그오프한다. 서버 및 Asterisk 연결 상태를 조회할 수 있다.
+- **아웃바운드 발신 & 채널 종료**: `OriginateAction`으로 상담사↔고객 통화를 발신하고, 필요 시 활성 상담사 채널을 `HangupAction`으로 강제 종료한다.
+- **통화 녹음 및 SFTP 연동**: 통화 브리지 진입 시 녹음 설정(`G_RECORD_CALL`)에 따라 `MixMonitor`를 실행하고, SFTP를 통해 녹음 파일 목록 조회 및 다운로드를 제공한다.
+- **CDR(통화 이력) 저장 및 조회**: AMI `CdrEvent`를 수신해 MariaDB에 중복 없이 저장하고, 번호·상태 필터 및 페이지네이션 조회를 지원한다.
+- **실시간 채널 모니터링 (SSE)**: AMI 채널 이벤트(`NewChannel`, `Hangup`, `BridgeEnter`, `BridgeLeave`)를 추적해 SSE(`/api/channel-events`)로 프론트엔드에 실시간 Push한다.
 
-## 시스템 아키텍처 및 동작 방식
+## API 요약
 
-### 1. AMI (Asterisk Manager Interface) 연결
+| Method | Endpoint | 설명 |
+|--------|----------|------|
+| `POST` | `/originate` | 아웃바운드 발신 (`targetNumber`, `recordingEnabled=false`) |
+| `POST` | `/api/hangup` | 현재 활성 상담사 채널 종료 |
+| `GET` | `/api/health` | 애플리케이션 서버 헬스체크 |
+| `GET` | `/api/health/asterisk` | Asterisk AMI 연결 상태 및 버전 조회 |
+| `GET` | `/api/recordings/list` | SFTP 녹음 파일 목록 조회 |
+| `GET` | `/api/recordings/{filename}` | SFTP 녹음 파일 다운로드 |
+| `GET` | `/api/cdr/list` | CDR 목록 조회 (`number`, `disposition`, `page`) |
+| `GET` | `/api/channel-events` | 실시간 Asterisk 채널 상태 SSE 구독 (`text/event-stream`) |
 
-- **`AmiConnectionManager.java`**
-  - Spring의 `@Component`로 등록되어 애플리케이션이 시작될 때 (`@PostConstruct`) 자동으로 Asterisk Manager Interface에 로그인합니다.
-  - `application.properties` 파일에 정의된 `asterisk.host`, `asterisk.username`, `asterisk.password` 값을 사용하여 연결을 설정합니다.
-  - 연결이 실패하면 애플리케이션은 즉시 종료되어 불안정한 상태를 방지합니다.
-  - 애플리케이션이 종료될 때 (`@PreDestroy`) Asterisk에서 로그오프하여 연결을 안전하게 해제합니다.
-  - 생성된 `ManagerConnection` 객체는 다른 컴포넌트에서 재사용할 수 있도록 Singleton으로 관리됩니다.
+## 시스템 아키텍처 및 주요 컴포넌트
 
-### 2. 웹을 통한 외부 발신
-
-이 기능은 사용자가 웹 UI에서 전화를 거는 과정을 처리합니다.
-
-- **흐름**: `Web UI` -> `DialController` -> `OutboundCallCommand` -> `AmiConnectionManager` -> `Asterisk`
-
-1.  **사용자 요청**: 사용자가 `dial.html` 페이지에서 발신할 전화번호(`targetNumber`)를 입력하고 '전화 걸기' 버튼을 클릭합니다.
-2.  **Controller 수신**: JavaScript는 이 요청을 `POST /originate` API로 전송합니다. `DialController`는 이 요청을 받아 `targetNumber`를 파라미터로 추출합니다.
-3.  **발신 명령 생성**: `DialController`는 `OutboundCallCommand`의 `executeOriginate` 메서드를 호출합니다.
-4.  **AMI 액션 전송**: `OutboundCallCommand`는 `OriginateAction`을 생성합니다. 이때 발신에 필요한 채널, 컨텍스트, 발신자 정보 등은 `application.properties`의 `outbound.*` 설정값을 사용합니다.
-5.  **Asterisk 실행**: 생성된 액션은 `AmiConnectionManager`를 통해 Asterisk 서버로 전송되고, Asterisk는 설정된 값에 따라 실제 전화 발신을 수행합니다.
-6.  **응답**: `DialController`는 발신 요청의 성공 또는 실패 여부를 JSON 형식으로 웹 UI에 반환합니다.
+- **AMI 연결 관리 (`AmiConnectionManager`)**: `@PostConstruct`에서 AMI 연결을 생성하고 `@PreDestroy`에서 로그오프한다.
+- **아웃바운드 발신 (`DialController` → `OutboundCallCommand`)**: `application.properties`의 `outbound.*` 설정으로 `OriginateAction`을 생성·전송한다.
+- **AMI 이벤트 리스너** (내부 `ExecutorService`로 비동기 처리):
+  - `RecordingEventListener`: `BridgeEnterEvent` 수신 시 `G_RECORD_CALL` 확인 후 `MixMonitorAction` 실행
+  - `CdrEventListener`: `CdrEvent` 수신 시 `Cdr` 엔티티로 변환 후 `CdrService.save()` 호출
+  - `ChannelEventListener`: `NewChannel`/`Hangup`/`BridgeEnter`/`BridgeLeave` 이벤트를 `channelMap`에 반영하고 `ChannelMonitorService`로 SSE Push
+- **SSE 스트리밍 (`ChannelController` → `ChannelMonitorService`)**: `CopyOnWriteArrayList<SseEmitter>`로 다중 구독자를 관리하며 연결 직후 `connected` 이벤트, 상태 변경 시 `channel-update` JSON 이벤트를 전송한다.
 
 ## 설정
 
-프로젝트를 실행하기 전에 `src/main/resources/application.properties` 파일에 Asterisk 접속 및 발신 관련 정보를 설정해야 합니다.
+`src/main/resources/application.properties.example`을 복사해 `src/main/resources/application.properties`를 생성하고 환경에 맞게 수정한다.
 
 ```properties
-# Asterisk AMI Connection
-asterisk.host=your_asterisk_host
+server.port=8090
+
+# Asterisk AMI
+asterisk.host=192.168.1.xxx
 asterisk.username=your_ami_username
 asterisk.password=your_ami_password
 
-# Outbound Call Configuration
+# Outbound call routing
 outbound.channel=PJSIP/
-outbound.gateway=@your_gateway
+outbound.gateway=@GATEWAY
 outbound.context=outbound_sample
-outbound.main_number=your_main_caller_id
-outbound.account=agent_extension # 상담사 내선번호
+outbound.main_number=0XXXXXXXXXX
+outbound.account=XXXX
+
+# Recording & SFTP
+recording.base-path=/var/spool/asterisk/monitor/
+sftp.host=192.168.1.xxx
+sftp.port=22
+sftp.username=your_sftp_username
+sftp.password=your_sftp_password
+
+# MariaDB (CDR)
+spring.datasource.url=jdbc:mariadb://localhost:3306/simple_cti
+spring.datasource.username=simple_cti_user
+spring.datasource.password=simple_cti_pw
 ```
 
 ## 실행 방법
 
-1.  프로젝트를 클론하고 의존성을 다운로드합니다.
-2.  `application.properties` 파일을 위 설명에 따라 수정합니다.
-3.  아래 명령어를 사용하여 애플리케이션을 실행합니다.
+Java 17 환경이 필요하다.
 
-    ```shell
-    ./gradlew bootRun
-    ```
+```shell
+./gradlew bootRun
+```
 
-4.  웹 브라우저에서 `http://localhost:8080`에 접속하여 상태를 확인하고, `http://localhost:8080/dial`에서 전화 발신 기능을 사용할 수 있습니다.
+기본 포트는 `8090`이며 `http://localhost:8090/api/health`로 기동 상태를 확인할 수 있다.
 
 ---
 
@@ -72,52 +86,42 @@ outbound.account=agent_extension # 상담사 내선번호
 ./gradlew test
 
 # 특정 클래스만 실행
-./gradlew test --tests "simple.simple_cti.ami.OutboundCallCommandTest"
+./gradlew test --tests "simple.simple_cti.ami.ChannelEventListenerTest"
 ```
 
 ### Mock 전략 (A방식)
 
-외부 시스템 직전 경계에서만 Mock을 적용하고, 내부 코드는 실제 객체로 실행합니다.
+외부 시스템 직전 경계에서만 Mock을 적용하고, 내부 코드는 실제 객체로 실행한다.
 
-| 외부 시스템 | Mock 대상 |
-|------------|----------|
+| 외부 시스템 / 경계 | Mock 대상 |
+|--------------------|----------|
 | Asterisk 서버 (AMI) | `ManagerConnection` |
 | SFTP 서버 | `JSch`, `Session`, `ChannelSftp` |
-
-이 방식의 핵심은 **동작(결과)을 검증**하는 것입니다. 내부 구현이 바뀌어도 동작이 동일하면 테스트는 통과해야 합니다.
+| 데이터베이스 (JPA) | `CdrRepository` |
 
 ### 테스트 범위
 
 | 클래스 | 테스트 파일 | 방식 | 테스트 수 | 주요 검증 항목 |
 |--------|------------|------|---------|--------------|
-| `AmiConnectionManager` | `ami/AmiConnectionManagerTest` | 단위 테스트 | 9 | `getConnectionState()` null 분기, `getAsteriskVersion()` null 분기, `disconnect()` 상태별 `logoff()` 호출 여부 |
-| `OutboundCallCommand` | `ami/OutboundCallCommandTest` | 단위 테스트 | 4 | 연결 상태별 발신 성공/실패, 녹음 활성화 시 `G_RECORD_CALL` 변수 전달 여부 |
-| `RecordingEventListener` | `ami/RecordingEventListenerTest` | 단위 테스트 | 7 | `BridgeEnterEvent` 필터링, `G_RECORD_CALL` 값에 따른 `MixMonitorAction` 전송 여부 (비동기 검증) |
-| `DialController` | `controller/DialControllerTest` | `@WebMvcTest` | 4 | AMI 연결 상태별 응답 (`success: true/false`), 필수 파라미터 누락 시 400 |
+| `AmiConnectionManager` | `ami/AmiConnectionManagerTest` | 단위 테스트 | 9 | `getConnectionState()`·`getAsteriskVersion()` null 분기, `disconnect()` 상태별 `logoff()` 호출 여부 |
+| `OutboundCallCommand` | `ami/OutboundCallCommandTest` | 단위 테스트 | 4 | 연결 상태별 발신 성공/실패, 녹음 활성화 시 `G_RECORD_CALL` 변수 전달 |
+| `RecordingEventListener` | `ami/RecordingEventListenerTest` | 단위 테스트 | 7 | `BridgeEnterEvent` 필터링, `G_RECORD_CALL` 값에 따른 `MixMonitorAction` 전송 (비동기) |
+| `CdrEventListener` | `ami/CdrEventListenerTest` | 단위 테스트 | 7 | 리스너 등록, `CdrEvent` 필드 매핑(`src`/`dst`/`disposition`) 및 null 대체 (비동기) |
+| `ChannelEventListener` | `ami/ChannelEventListenerTest` | 단위 테스트 | 11 | 리스너 등록, `NewChannel`/`Hangup`/`BridgeEnter`/`BridgeLeave` 맵 관리 및 SSE Push (비동기) |
+| `DialController` | `controller/DialControllerTest` | `@WebMvcTest` | 4 | AMI 연결 상태별 `/originate` 응답, 필수 파라미터 누락 시 400 |
 | `HealthCheckController` | `controller/HealthCheckControllerTest` | `@WebMvcTest` | 3 | `/api/health` 응답 구조, `/api/health/asterisk` 연결 상태 반영 |
-| `RecordingController` | `controller/RecordingControllerTest` | `@WebMvcTest` | 4 | 파일 목록 조회, 파일 다운로드 헤더(`Content-Type`, `Content-Disposition`), 오류 시 500 |
-| `RecordingService` | `service/RecordingServiceTest` | 단위 테스트 | 7 | SFTP 경로 조합 검증, 디렉터리 항목 필터링, 리소스 해제(`disconnect`) 보장 |
+| `RecordingController` | `controller/RecordingControllerTest` | `@WebMvcTest` | 4 | 파일 목록 조회, 다운로드 헤더(`Content-Type`, `Content-Disposition`), 오류 시 500 |
+| `CdrController` | `controller/CdrControllerTest` | `@WebMvcTest` | 3 | `/api/cdr/list` 정상·빈 목록·예외 시 응답 구조 |
+| `ChannelController` | `controller/ChannelControllerTest` | `@WebMvcTest` | 2 | `/api/channel-events` SSE 스트림 응답 및 CORS 헤더 검증 |
+| `RecordingService` | `service/RecordingServiceTest` | 단위 테스트 | 7 | SFTP 경로 조합, 디렉터리 항목 필터링, 리소스 해제(`disconnect`) 보장 |
+| `CdrService` | `service/CdrServiceTest` | 단위 테스트 | 5 | `uniqueid` 중복 방지, 저장 예외 격리, 필터·페이지 조회 |
+| `ChannelMonitorService` | `service/ChannelMonitorServiceTest` | 단위 테스트 | 5 | `SseEmitter` 생성, `connected`/`channel-update` JSON 스트림 전송, 다중 구독자 및 종료 emitter 예외 격리 |
 
-**총 38개 테스트, 전체 통과**
+**총 13개 테스트 클래스, 71개 테스트 전체 통과**
 
-### Controller 테스트 구성 (`@WebMvcTest`)
+### 비동기 이벤트 리스너 테스트
 
-Controller 슬라이스 테스트에서 내부 서비스/커맨드는 `@Import`로 실제 객체를 주입하고, 외부 시스템과의 연결 객체만 Mock 처리합니다.
-
-```
-DialControllerTest
-  └─ @Import(OutboundCallCommand.class)   ← 실제 객체
-  └─ @MockitoBean AmiConnectionManager   ← @PostConstruct 방지
-  └─ Mockito.mock(ManagerConnection)     ← 외부 시스템 경계
-
-RecordingControllerTest
-  └─ @Import(RecordingService.class)     ← 실제 객체
-  └─ MockedConstruction<JSch>            ← 외부 시스템 경계
-```
-
-### 비동기 테스트 (`RecordingEventListener`)
-
-`RecordingEventListener.onManagerEvent()`는 내부적으로 `ExecutorService`를 통해 비동기 처리됩니다.
+`RecordingEventListener`, `CdrEventListener`, `ChannelEventListener`는 내부 `ExecutorService`로 이벤트를 비동기 처리한다.
 
 - **호출이 발생해야 하는 케이스**: `Mockito.timeout(1000)`으로 최대 1초 대기 후 검증
-- **호출이 발생하면 안 되는 케이스**: `Mockito.after(200).never()`로 충분한 시간 대기 후 미호출 검증
+- **호출이 발생하면 안 되는 케이스**: `Mockito.after(200).never()`로 미호출 검증
