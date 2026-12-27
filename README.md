@@ -4,7 +4,7 @@ A web-based Computer Telephony Integration (CTI) system built with Spring Boot a
 
 ## Demo
 
-![Simple-CTI Demo](docs/images/demo.gif)
+https://github.com/user-attachments/assets/05d869b9-74ed-4cee-bec3-693061087ba5
 
 ## Screenshots
 
