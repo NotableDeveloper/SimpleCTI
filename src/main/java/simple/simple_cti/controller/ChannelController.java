@@ -8,7 +8,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import simple.simple_cti.ami.ChannelEventListener;
+import simple.simple_cti.dto.ChannelInfo;
 import simple.simple_cti.service.ChannelMonitorService;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api")
@@ -18,8 +22,16 @@ public class ChannelController {
     private static final Logger logger = LoggerFactory.getLogger(ChannelController.class);
     private final ChannelMonitorService monitorService;
 
-    public ChannelController(ChannelMonitorService monitorService) {
+    private final ChannelEventListener channels;
+
+    public ChannelController(ChannelMonitorService monitorService, ChannelEventListener channels) {
+        this.channels = channels;
         this.monitorService = monitorService;
+    }
+
+    @GetMapping("/channels")
+    public List<ChannelInfo> activeChannels() {
+        return List.copyOf(channels.getChannelMap().values());
     }
 
     /**

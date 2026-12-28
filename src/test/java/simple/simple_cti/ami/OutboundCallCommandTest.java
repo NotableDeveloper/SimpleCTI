@@ -79,6 +79,27 @@ class OutboundCallCommandTest {
     }
 
     @Test
+    void routesThroughDialplanWhenDirectGatewayIsDisabled() throws Exception {
+        ReflectionTestUtils.setField(outboundCallCommand, "Gateway", "");
+        when(managerConnection.getState()).thenReturn(ManagerConnectionState.CONNECTED);
+        outboundCallCommand.executeOriginate("901000000000", false);
+        ArgumentCaptor<OriginateAction> captor = ArgumentCaptor.forClass(OriginateAction.class);
+        verify(managerConnection).sendAction(captor.capture());
+        OriginateAction action = captor.getValue();
+        assertEquals("from-internal", action.getContext());
+        assertEquals("901000000000", action.getExten());
+        assertEquals(1, action.getPriority());
+        assertNull(action.getApplication());
+    }
+
+    @Test
+    void rejectsDialStringWithExtraChannel() {
+        assertThrows(IllegalArgumentException.class,
+                () -> outboundCallCommand.executeOriginate("123&PJSIP/456", false));
+        verifyNoInteractions(managerConnection);
+    }
+
+    @Test
     void executeOriginate_연결이_없으면_예외가_발생한다() {
         // Given
         ReflectionTestUtils.setField(amiConnectionManager, "managerConnection", null);

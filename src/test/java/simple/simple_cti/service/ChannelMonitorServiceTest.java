@@ -6,10 +6,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import simple.simple_cti.ami.ChannelEventListener;
 import simple.simple_cti.controller.ChannelController;
 import simple.simple_cti.dto.ChannelInfo;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -60,7 +62,7 @@ class ChannelMonitorServiceTest {
     void pushChannelUpdate_구독자에게_connected_및_channel_update_JSON을_전송한다() throws Exception {
         // Given: 실제 SseEmitter 출력 확인을 위해 standalone MockMvc 구성
         MockMvc mockMvc = MockMvcBuilders
-                .standaloneSetup(new ChannelController(channelMonitorService))
+                .standaloneSetup(new ChannelController(channelMonitorService, mock(ChannelEventListener.class)))
                 .build();
 
         MvcResult mvcResult = mockMvc.perform(get("/api/channel-events"))
@@ -88,7 +90,7 @@ class ChannelMonitorServiceTest {
     void pushChannelUpdate_다수_구독자에게_모두_전송한다() throws Exception {
         // Given
         MockMvc mockMvc = MockMvcBuilders
-                .standaloneSetup(new ChannelController(channelMonitorService))
+                .standaloneSetup(new ChannelController(channelMonitorService, mock(ChannelEventListener.class)))
                 .build();
 
         MvcResult client1 = mockMvc.perform(get("/api/channel-events"))
@@ -114,7 +116,7 @@ class ChannelMonitorServiceTest {
         completedEmitter.complete();
 
         MockMvc mockMvc = MockMvcBuilders
-                .standaloneSetup(new ChannelController(channelMonitorService))
+                .standaloneSetup(new ChannelController(channelMonitorService, mock(ChannelEventListener.class)))
                 .build();
         MvcResult activeClient = mockMvc.perform(get("/api/channel-events"))
                 .andExpect(request().asyncStarted())

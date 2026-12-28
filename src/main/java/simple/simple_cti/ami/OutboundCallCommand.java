@@ -35,6 +35,9 @@ public class OutboundCallCommand {
     }
 
     public ManagerResponse executeOriginate(String targetNumber, boolean recordingEnabled) throws Exception {
+        if (targetNumber == null || !targetNumber.matches("[0-9]{1,20}")) {
+            throw new IllegalArgumentException("Expected a numeric dial string");
+        }
         ManagerConnection connection = amiConnectionManager.getManagerConnection();
 
         if (connection == null || connection.getState() != ManagerConnectionState.CONNECTED) {
@@ -43,12 +46,17 @@ public class OutboundCallCommand {
         }
 
         String agentChannel = Channel + Account;
-        String customerDialString = Channel + targetNumber + Gateway;
 
         OriginateAction originateAction = new OriginateAction();
         originateAction.setChannel(agentChannel);
-        originateAction.setApplication("Dial");
-        originateAction.setData(customerDialString);
+        if (Gateway.isBlank()) {
+            originateAction.setContext(Context);
+            originateAction.setExten(targetNumber);
+            originateAction.setPriority(1);
+        } else {
+            originateAction.setApplication("Dial");
+            originateAction.setData(Channel + targetNumber + Gateway);
+        }
         originateAction.setTimeout(30000L);
         originateAction.setCallerId(MainNumber);
         originateAction.setAccount(Account);

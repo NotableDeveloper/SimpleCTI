@@ -8,7 +8,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import simple.simple_cti.ami.ChannelEventListener;
+import simple.simple_cti.dto.ChannelInfo;
 import simple.simple_cti.service.ChannelMonitorService;
+
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.verify;
@@ -32,6 +36,21 @@ class ChannelControllerTest {
 
     @MockitoBean
     private ChannelMonitorService monitorService;
+
+    @MockitoBean
+    private ChannelEventListener channels;
+
+    @Test
+    void returnsActiveChannelSnapshot() throws Exception {
+        ChannelInfo info = new ChannelInfo();
+        info.setUniqueId("active-1");
+        ConcurrentHashMap<String, ChannelInfo> active = new ConcurrentHashMap<>();
+        active.put(info.getUniqueId(), info);
+        when(channels.getChannelMap()).thenReturn(active);
+        mockMvc.perform(get("/api/channels"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].uniqueId").value("active-1"));
+    }
 
     @Test
     void subscribe_GET_channel_events_요청시_SSE_스트림을_반환하고_서비스를_호출한다() throws Exception {

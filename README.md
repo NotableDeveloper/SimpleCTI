@@ -62,7 +62,7 @@ sftp.password=your_sftp_password
 # MariaDB (CDR)
 spring.datasource.url=jdbc:mariadb://localhost:3306/simple_cti
 spring.datasource.username=simple_cti_user
-spring.datasource.password=simple_cti_pw
+spring.datasource.password=your_database_password
 ```
 
 ## 실행 방법
