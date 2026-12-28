@@ -49,6 +49,7 @@ describe('ChannelMonitorPanel.vue', () => {
     const wrapper = mount(ChannelMonitorPanel, { props: { agentAccount: '5005' } })
     const es = MockEventSource.instances[0]
 
+    expect(es.url).toBe('/api/channel-events')
     es.emit('connected', 'ok')
     es.emit('channel-update', JSON.stringify({
       uniqueId: 'u-agent',

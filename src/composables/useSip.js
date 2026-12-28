@@ -159,17 +159,38 @@ export function useSip(remoteAudioRef, logConnector) {
     callStatus.value = CALL_STATUS.IN_CALL;
   }
 
+  function clearRemoteAudio() {
+    const audio = remoteAudioRef?.value;
+    if (!audio?.srcObject) return;
+    audio.pause();
+    audio.srcObject = null;
+  }
+
+  function attachRemoteAudio(sdh) {
+    const audio = remoteAudioRef?.value;
+    // SIP.js가 SDP 협상 후 도착하는 트랙을 이 스트림에 추가한다.
+    const stream = sdh?.remoteMediaStream;
+    if (!audio || !stream || audio.srcObject === stream) return;
+    audio.srcObject = stream;
+    audio.play().catch(error => {
+      if (audio.srcObject === stream) console.warn('오디오 재생 중단:', error);
+    });
+  }
+
   /**
    * 세션 상태 변화 리스너와 오디오 스트림 설정을 등록합니다.
    * @param {Object} sess - SIP 세션 객체
    */
   function setupSessionDelegate(sess) {
     sess.stateChange.addListener((newState) => {
+      if (session.value !== sess) return;
       console.log('세션 상태:', newState);
       if (newState === SessionState.Established) {
         callStatus.value = CALL_STATUS.IN_CALL;
+        attachRemoteAudio(sess.sessionDescriptionHandler);
         startCallTimer(); // 통화 연결 시 타이머 시작
       } else if (newState === SessionState.Terminated) {
+        clearRemoteAudio();
         stopCallTimer(); // 통화 종료 시 타이머 정지
         session.value = null;
         callStatus.value = CALL_STATUS.REGISTERED;
@@ -178,20 +199,13 @@ export function useSip(remoteAudioRef, logConnector) {
 
     sess.delegate = {
       onSessionDescriptionHandler: (sdh) => {
-        const remoteStream = new MediaStream();
-        sdh.peerConnection.getReceivers().forEach((receiver) => {
-          if (receiver.track) remoteStream.addTrack(receiver.track);
-        });
-        if (remoteAudioRef && remoteAudioRef.value) {
-          remoteAudioRef.value.srcObject = remoteStream;
-          remoteAudioRef.value.play().catch(e => console.warn('오디오 재생 중단:', e));
-        }
+        if (session.value === sess) attachRemoteAudio(sdh);
       }
     };
   }
 
   /** 발신 통화를 시작합니다. */
-  async function dial(targetNumber) {
+  async function dial(targetNumber, recordingEnabled = false) {
     if (!targetNumber) {
       alert('전화번호를 입력해주세요.');
       return;
@@ -221,7 +235,9 @@ export function useSip(remoteAudioRef, logConnector) {
       return;
     }
 
-    session.value = new Inviter(userAgent.value, targetURI);
+    session.value = new Inviter(userAgent.value, targetURI, {
+      extraHeaders: recordingEnabled ? ['X-Record-Call: true'] : []
+    });
     setupSessionDelegate(session.value);
 
     const options = {
@@ -235,6 +251,7 @@ export function useSip(remoteAudioRef, logConnector) {
       await session.value.invite(options);
       console.log('발신 중...');
     } catch (error) {
+      clearRemoteAudio();
       console.error('발신 실패', error);
       alert('발신에 실패했습니다.');
       callStatus.value = CALL_STATUS.REGISTERED;
@@ -245,6 +262,7 @@ export function useSip(remoteAudioRef, logConnector) {
   async function hangup() {
     if (!session.value) return;
 
+    clearRemoteAudio();
     const state = session.value.state;
 
     if (state === SessionState.Terminated || state === SessionState.Terminating) {
@@ -310,6 +328,7 @@ export function useSip(remoteAudioRef, logConnector) {
 
   /** UA 등록 해제 및 정지 (beforeUnmount 시 호출) */
   async function destroySip() {
+    clearRemoteAudio();
     stopCallTimer(); // 메모리 누수 방지: 인터벌 정리
     if (registerer.value) {
       try { await registerer.value.unregister(); } catch (e) { /* 무시 */ }

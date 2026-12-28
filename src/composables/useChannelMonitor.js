@@ -63,9 +63,7 @@ export function useChannelMonitor(agentAccount) {
   function connectSse() {
     if (eventSource.value) return;
 
-    console.log('[ChannelMonitor] Connecting to http://localhost:8090/api/channel-events ...');
-    // 백엔드 직접 연결 (CORS 허용됨)
-    eventSource.value = new EventSource('http://localhost:8090/api/channel-events');
+    eventSource.value = new EventSource('/api/channel-events');
 
     eventSource.value.addEventListener('connected', () => {
       sseConnected.value = true;
@@ -116,9 +114,12 @@ export function useChannelMonitor(agentAccount) {
 
   async function fetchSnapshot() {
     try {
+      const before = channelMap.value;
       const res = await fetch('/api/channels');
       if (!res.ok) return;
       const channels = await res.json();
+      // 늦게 도착한 응답으로 최신 SSE 이벤트를 덮어쓰지 않는다.
+      if (channelMap.value !== before) return;
       const map = {};
       channels.forEach(c => { map[c.uniqueId] = c; });
       channelMap.value = map;

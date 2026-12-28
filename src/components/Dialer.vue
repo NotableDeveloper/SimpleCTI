@@ -28,7 +28,7 @@
               </svg>
             </div>
             <div class="sip-label-group">
-              <span class="sip-label">SIP 계정</span>
+              <span class="sip-label">SIP 계정 {{ modeLabel }}</span>
               <!-- URI에서 사용자 파트만 추출하여 표시 -->
               <span class="sip-ext">{{ sipConfig.uri ? sipConfig.uri.split('@')[0].replace('sip:', '') : '--' }}</span>
             </div>
@@ -54,7 +54,7 @@
             :isInProgress="isInProgress"
             :elapsedSeconds="elapsedSeconds"
             @backspace="backspace"
-            @submit="dial(targetNumber)"
+            @submit="dial(targetNumber, recordingEnabled)"
           />
 
           <!-- 키패드 -->
@@ -66,7 +66,7 @@
             :recordingEnabled="recordingEnabled"
             :isInProgress="isInProgress"
             @update:recordingEnabled="recordingEnabled = $event"
-            @dial="dial(targetNumber)"
+            @dial="dial(targetNumber, recordingEnabled)"
             @hangup="hangup"
           />
 
@@ -126,6 +126,7 @@ export default {
   },
   data() {
     return {
+      modeLabel: { develop: '· 개발용 모의 발신', pstn: '· PSTN 실발신 (9 + 국내번호)' }[process.env.VUE_APP_CTI_MODE],
       targetNumber: '',
       recordingEnabled: false,
       // application.properties의 outbound.account와 동일한 값

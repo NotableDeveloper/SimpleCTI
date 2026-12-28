@@ -4,11 +4,11 @@ module.exports = defineConfig({
   devServer: {
     proxy: {
       '/api': {
-        target: 'http://localhost:8090',
+        target: process.env.API_PROXY_TARGET || 'http://localhost:8090',
         changeOrigin: true
       },
       '/originate': {
-        target: 'http://localhost:8090',
+        target: process.env.API_PROXY_TARGET || 'http://localhost:8090',
         changeOrigin: true
       }
     }
