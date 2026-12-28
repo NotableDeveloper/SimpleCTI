@@ -13,8 +13,16 @@
 
 - `asterisk/etc/manager.conf.example`과 `asterisk/etc/pjsip.conf.example`을 같은 폴더에 `.example` 없이 복사한다. 각각 `REPLACE_BEFORE_START`를 백엔드의 `asterisk.password`, 소프트폰의 `VUE_APP_SIP_PASSWORD`와 일치하는 값으로 교체한다.
 - `~/.config/simple-cti/mariadb.env`에 `MARIADB_ROOT_PASSWORD`와 `MARIADB_PASSWORD`를 한 줄씩 `이름=값` 형식으로 설정한다. 후자는 백엔드의 `spring.datasource.password`와 일치해야 한다. 기존 DB의 비밀번호는 이 파일 수정만으로 바뀌지 않는다.
-- `~/.config/simple-cti/sftp-users.conf`에는 `ippbx:<백엔드 sftp.password 값>:1000::monitor` 한 줄을 넣는다.
+- `~/.config/simple-cti/sftp-users.conf`에는 `ippbx:<비밀번호 해시>:e:1000::monitor` 한 줄을 넣는다. `openssl passwd -6`의 대화형 입력에 백엔드의 `sftp.password`와 같은 값을 넣어 해시를 만든다. 서버 시작 로그에 사용자 설정이 포함되므로 평문을 쓰지 않는다.
 - 로컬 설정 디렉터리는 700, 인증 파일은 600 권한으로 유지한다. 실제 값이 보일 수 있는 Compose 전체 출력은 공유하지 않는다.
+
+## 비밀번호 교체
+
+실제 인증 파일은 Git 추적에서 제외한다. 배포 스크립트는 Git 작업 공간에서 AMI, 내선, 백엔드, 소프트폰 설정 파일의 제외 상태를 확인한다.
+
+- AMI와 내선 설정을 변경할 때는 각각 백엔드와 소프트폰의 대응 값도 교체한다. SFTP는 서버에 해시를, 백엔드에 원래 값을 설정한다.
+- MariaDB 초기화 환경 파일은 기존 계정을 변경하지 않는다. 두 환경의 DB에서 앱 계정 및 관리자 계정의 호스트별 비밀번호를 먼저 변경하고 파일을 갱신한다.
+- 통화가 없는 시간에 두 환경을 다시 배포한다. 로컬 인증 파일만 바뀌면 Compose가 변경을 감지하지 못할 수 있다. 이때 해당 모드에서 `docker compose up -d --force-recreate --wait`로 컨테이너를 재생성하고 소프트폰을 새로고침한다. 데이터 볼륨은 유지한다.
 
 ## 빌드 및 실행
 

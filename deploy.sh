@@ -6,6 +6,17 @@ case "${1:-}" in
   *) echo "Usage: ./deploy.sh develop|pstn" >&2; exit 2 ;;
 esac
 
+# Refuse tracked or non-ignored local credentials, including files added with git add -f.
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  for file in asterisk/etc/manager.conf asterisk/etc/pjsip.conf \
+              ../application/src/main/resources/application.properties ../softphone/.env; do
+    if ! git -C "$(dirname "$file")" check-ignore -q -- "$(basename "$file")"; then
+      echo "Deployment stopped: $file must be untracked and ignored." >&2
+      exit 1
+    fi
+  done
+fi
+
 for file in asterisk/etc/manager.conf asterisk/etc/pjsip.conf \
             "$HOME/.config/simple-cti/mariadb.env" "$HOME/.config/simple-cti/sftp-users.conf"; do
   if [ ! -s "$file" ] || grep -q REPLACE_BEFORE_START "$file"; then

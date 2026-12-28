@@ -17,3 +17,13 @@ mariadb.env
 sftp-users.conf
 *.pem
 *.key
+# Keep local copies and editor backups out of commits.
+*.conf.bak*
+*.conf.old
+*.conf~
+*.conf.new
+*.env.bak*
+/asterisk/etc/manager.conf.*
+/asterisk/etc/pjsip.conf.*
+!/asterisk/etc/manager.conf.example
+!/asterisk/etc/pjsip.conf.example
