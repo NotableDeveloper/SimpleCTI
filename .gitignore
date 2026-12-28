@@ -1,5 +1,12 @@
 # Keep application.properties out of git
 src/main/resources/application.properties
+src/main/resources/application.properties.*
+!src/main/resources/application.properties.example
+src/main/resources/application-*.properties
+.env
+src/main/resources/application.properties~
+.env.*
+!.env.example
 
 # Gradle
 .gradle/
