@@ -1,0 +1,43 @@
+services:
+  asterisk:
+    networks:
+      default:
+        ipv4_address: 172.29.54.10
+        gw_priority: 1
+      trunks:
+        ipv4_address: 172.29.51.100
+    ports:
+      - "127.0.0.1:18088:8088"
+      - "127.0.0.1:12000-12039:12000-12039/udp"
+    volumes:
+      - ./asterisk/kat/pjsip.conf:/etc/asterisk/pjsip.conf:ro
+      - ./asterisk/kat/extensions.conf:/etc/asterisk/extensions.conf:ro
+      - ./asterisk/kat/rtp.conf:/etc/asterisk/rtp.conf:ro
+      - type: bind
+        source: ${HOME}/.config/simple-cti/simple-cti-auth.conf
+        target: /run/simple-cti-auth.conf
+        read_only: true
+        bind:
+          create_host_path: false
+  application:
+    networks:
+      default:
+        ipv4_address: 172.29.54.20
+    environment:
+      # AMI도 소프트폰과 같은 외선 접두사 검사를 통과해야 한다.
+      OUTBOUND_GATEWAY: ""
+      OUTBOUND_CONTEXT: from-internal
+  softphone:
+    ports:
+      - "127.0.0.1:18081:8081"
+    environment:
+      VUE_APP_SIP_SERVER: ws://127.0.0.1:18088/ws
+      VUE_APP_CTI_MODE: pstn
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.29.54.0/24
+  trunks:
+    external: true
+    name: pstn-trunks

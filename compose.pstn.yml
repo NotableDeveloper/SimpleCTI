@@ -1,0 +1,31 @@
+name: pstn
+services:
+  pstn:
+    image: andrius/asterisk:20
+    container_name: PSTN
+    networks:
+      trunks:
+        ipv4_address: 172.29.51.10
+    extends:
+      file: ${HOME}/.config/simple-cti/pstn-media.yml
+      service: media
+    # 원문 SIP 진단 정보는 Docker 로그 수집기로 내보내지 않는다.
+    logging:
+      driver: "none"
+    command: ["/usr/sbin/asterisk", "-f", "-T", "-U", "asterisk", "-p"]
+    post_start:
+      - command: chmod 700 /var/log/asterisk
+    volumes:
+      - ./asterisk/pstn/pjsip.conf:/etc/asterisk/pjsip.conf:ro
+      - ./asterisk/pstn/extensions.conf:/etc/asterisk/extensions.conf:ro
+      - ./asterisk/pstn/logger.conf:/etc/asterisk/logger.conf:ro
+      - ${HOME}/.config/simple-cti/pstn-rtp.conf:/etc/asterisk/rtp.conf:ro
+      - ${HOME}/.config/simple-cti/kat.conf:/run/kat.conf:ro
+      - ${HOME}/.config/simple-cti/simple-cti-auth.conf:/run/simple-cti-auth.conf:ro
+      - ${HOME}/.config/simple-cti/pstn-dids.conf:/run/pstn-dids.conf:ro
+networks:
+  trunks:
+    name: pstn-trunks
+    ipam:
+      config:
+        - subnet: 172.29.51.0/24

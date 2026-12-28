@@ -1,0 +1,19 @@
+# 로컬 교환기 설정은 ~/.config/simple-cti 에서만 사용한다.
+.env
+.env.*
+!.env.example
+kat.conf
+simple-cti-auth.conf
+pstn-dids.conf
+pstn-rtp.conf
+pstn-media.yml
+*.pcap
+*.pcapng
+*.log
+/asterisk/etc/manager.conf
+/asterisk/etc/pjsip.conf
+/docker-compose.override.yml
+mariadb.env
+sftp-users.conf
+*.pem
+*.key

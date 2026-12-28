@@ -1,0 +1,6 @@
+# 기존 실행 명령 호환. 신규 배포는 ./deploy.sh pstn 사용.
+name: simple-cti-pstn
+include:
+  - path:
+      - compose.common.yml
+      - deploy/pstn.yml

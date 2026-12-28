@@ -4,9 +4,12 @@ port = 5038
 bindaddr = 0.0.0.0
 
 [simple_manager]
-secret = ippbx@IX
+secret = REPLACE_BEFORE_START
 deny = 0.0.0.0/0.0.0.0
 permit = 127.0.0.1/255.255.255.255
+; Spring Boot (develop / pstn)
+permit = 172.29.52.20/255.255.255.255
+permit = 172.29.54.20/255.255.255.255
 read = all
 write = all
 writetimeout = 5000

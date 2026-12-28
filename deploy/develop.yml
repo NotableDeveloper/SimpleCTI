@@ -1,0 +1,35 @@
+services:
+  asterisk:
+    networks:
+      default:
+        ipv4_address: 172.29.52.10
+    ports:
+      - "127.0.0.1:18089:8088"
+      - "127.0.0.1:12200-12239:12200-12239/udp"
+    volumes:
+      - ./asterisk/sipp/pjsip.conf:/etc/asterisk/pjsip.conf:ro
+      - ./asterisk/etc/extensions.conf:/etc/asterisk/extensions.conf:ro
+      - ./asterisk/sipp/rtp.conf:/etc/asterisk/rtp.conf:ro
+  sipp-mock:
+    image: ctaloi/sipp
+    platform: linux/amd64
+    network_mode: service:asterisk
+    command: -sn uas -p 5070 -i 127.0.0.1 -aa
+    restart: unless-stopped
+  application:
+    networks:
+      default:
+        ipv4_address: 172.29.52.20
+    environment:
+      OUTBOUND_GATEWAY: "@GATEWAY"
+  softphone:
+    ports:
+      - "127.0.0.1:18082:8081"
+    environment:
+      VUE_APP_SIP_SERVER: ws://127.0.0.1:18089/ws
+      VUE_APP_CTI_MODE: develop
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.29.52.0/24
