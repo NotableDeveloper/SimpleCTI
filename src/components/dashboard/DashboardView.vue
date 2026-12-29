@@ -1,606 +1,619 @@
 <template>
-  <!-- ==================== 대시보드 뷰 ==================== -->
-  <main class="page-body">
+  <!-- ==================== 대시보드 뷰 (작업 진입 우선 + 원장 스펙) ==================== -->
+  <div class="page-body dashboard-desk">
 
-    <!-- 요약 스트립 -->
-    <div class="summary-strip">
-      <!-- Application Server 상태 chip -->
-      <div class="summary-chip">
-        <span
-          class="chip-dot"
-          :class="appStatus.status === 'UP' ? 'success' : (appStatus.status === 'CHECKING...' ? 'warning' : 'error')"
-        ></span>
-        <span class="chip-label">Application Server</span>
-        <span>{{ appStatus.status }}</span>
-      </div>
-      <!-- Asterisk 상태 chip -->
-      <div class="summary-chip">
-        <span
-          class="chip-dot"
-          :class="asteriskStatus.connectionState === 'CONNECTED' ? 'success' : (asteriskStatus.connectionState === 'UNKNOWN' ? 'warning' : 'error')"
-        ></span>
-        <span class="chip-label">Asterisk</span>
-        <span>{{ asteriskStatus.connectionState }}</span>
-      </div>
-      <!-- Last Updated -->
-      <div class="last-updated-bar">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="10"/>
-          <polyline points="12 6 12 12 16 14"/>
-        </svg>
-        Last Updated:&nbsp;<span class="time-value">{{ formatTime(lastUpdated) || '--:--:--' }}</span>
-      </div>
-    </div>
+    <!-- 상단: 3열 비대칭 즉시 작업 론치 레인 -->
+    <section class="launch-section" aria-label="빠른 작업 진입">
+      <div class="launch-grid">
 
-    <!-- 연결 상태 섹션 헤더 -->
-    <div class="section-header">
-      <span class="section-title">연결 상태</span>
-      <span class="section-count">2개 서비스</span>
-    </div>
-
-    <!-- 상태 카드 그리드 -->
-    <div class="cards-grid">
-
-      <!-- Application Server 카드 -->
-      <div class="status-card">
-        <div class="card-header">
-          <div class="card-header-left">
-            <div class="card-icon-wrap blue">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="3" width="20" height="14" rx="2"/>
-                <line x1="8" y1="21" x2="16" y2="21"/>
-                <line x1="12" y1="17" x2="12" y2="21"/>
-              </svg>
-            </div>
-            <div class="card-title-group">
-              <span class="card-title">Application Server</span>
-              <span class="card-subtitle">Spring Boot Backend</span>
-            </div>
-          </div>
-          <!-- 상태 배지: App.vue 전역 클래스 사용 -->
-          <span class="status-badge" :class="getStatusClass(appStatus.status)">
-            <span class="badge-dot" :class="appStatus.status === 'UP' ? 'pulse' : ''"></span>
-            {{ appStatus.status }}
-          </span>
-        </div>
-        <div class="card-body">
-          <div class="card-row">
-            <span class="card-row-label">
+        <!-- [1] 주 작업: 수동 콜 발신 · 실시간 모니터링 -->
+        <button
+          type="button"
+          class="launch-tile launch-tile--primary"
+          @click="$emit('navigate', 'dial')"
+        >
+          <div class="launch-top">
+            <span class="launch-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-              </svg>
-              Port
-            </span>
-            <span class="card-row-value mono">:8090</span>
-          </div>
-          <div class="card-divider"></div>
-          <div class="card-row">
-            <span class="card-row-label">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="16 18 22 12 16 6"/>
-                <polyline points="8 6 2 12 8 18"/>
-              </svg>
-              Status
-            </span>
-            <span class="card-row-value mono">{{ appStatus.status === 'UP' ? '200 OK' : appStatus.status }}</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Asterisk Connection 카드 -->
-      <div class="status-card">
-        <div class="card-header">
-          <div class="card-header-left">
-            <div class="card-icon-wrap purple">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/>
               </svg>
+            </span>
+            <span class="launch-live-tag" :class="isDialReady ? 'is-ready' : 'is-warn'">
+              <span class="live-tag-dot" aria-hidden="true"></span>
+              {{ isDialReady ? '발신 준비 완료' : '서버 상태 확인 필요' }}
+            </span>
+          </div>
+
+          <div class="launch-copy">
+            <h2 class="launch-title">수동 콜 발신 · 실시간 모니터링</h2>
+            <p class="launch-desc">
+              별도 소프트폰 없이 브라우저에서 WebRTC 발신과 Asterisk AMI 채널 브리지, 실시간 SIP 패킷을 바로 검증합니다.
+            </p>
+          </div>
+
+          <div class="launch-foot">
+            <span>다이얼러 워크스페이스 열기</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"/>
+              <polyline points="12 5 19 12 12 19"/>
+            </svg>
+          </div>
+        </button>
+
+        <!-- [2] 보조 작업: 녹음 파일 관리 -->
+        <button
+          type="button"
+          class="launch-tile"
+          @click="$emit('navigate', 'recordings')"
+        >
+          <div class="launch-top">
+            <span class="launch-icon launch-icon--subtle" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 15c1.66 0 3-1.34 3-3V6c0-1.66-1.34-3-3-3S9 4.34 9 6v6c0 1.66 1.34 3 3 3z"/>
+                <path d="M19 11a7 7 0 0 1-14 0"/>
+                <line x1="12" y1="18" x2="12" y2="22"/>
+              </svg>
+            </span>
+            <span class="launch-meta-tag">{{ appStatus.status === 'UP' ? 'WAV 보관함 정상' : 'API 확인 필요' }}</span>
+          </div>
+
+          <div class="launch-copy">
+            <h2 class="launch-title">녹음 파일 관리</h2>
+            <p class="launch-desc">
+              서버 통화 녹음 WAV 목록을 검색하고 인라인 오디오 재생 또는 선택 일괄 다운로드를 실행합니다.
+            </p>
+          </div>
+
+          <div class="launch-foot">
+            <span>녹음 보관함 이동</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"/>
+              <polyline points="12 5 19 12 12 19"/>
+            </svg>
+          </div>
+        </button>
+
+        <!-- [3] 보조 작업: 통화 이력 (CDR) -->
+        <button
+          type="button"
+          class="launch-tile"
+          @click="$emit('navigate', 'cdr')"
+        >
+          <div class="launch-top">
+            <span class="launch-icon launch-icon--subtle" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+              </svg>
+            </span>
+            <span class="launch-meta-tag">MariaDB CDR</span>
+          </div>
+
+          <div class="launch-copy">
+            <h2 class="launch-title">통화 이력 (CDR)</h2>
+            <p class="launch-desc">
+              발신·수신번호와 통화 상태(ANSWERED · NO ANSWER · BUSY · FAILED)별 이력과 녹음을 조회합니다.
+            </p>
+          </div>
+
+          <div class="launch-foot">
+            <span>통화 이력 조회</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"/>
+              <polyline points="12 5 19 12 12 19"/>
+            </svg>
+          </div>
+        </button>
+
+      </div>
+    </section>
+
+    <!-- 하단: 2열 시스템 연결 스펙 원장 (시트 위 1px 직선 분할 — 중첩 카드 배제) -->
+    <section class="ledger-section" aria-label="시스템 연결 상태 원장">
+      <div class="ledger-section-head">
+        <h2 class="ledger-section-title">연결 서비스 상태 원장</h2>
+        <span class="ledger-section-meta">2개 핵심 노드 · Spring Boot &amp; Asterisk AMI</span>
+      </div>
+
+      <div class="ledger-grid">
+
+        <!-- Application Server 원장 열 -->
+        <div class="ledger-col" role="region" aria-label="Application Server 연결 상태">
+          <div class="ledger-head">
+            <div class="ledger-title-group">
+              <h3 class="ledger-title">Application Server</h3>
+              <span class="ledger-subtitle">Spring Boot Backend · REST API &amp; SSE</span>
             </div>
-            <div class="card-title-group">
-              <span class="card-title">Asterisk Connection</span>
-              <span class="card-subtitle">PBX Server (AMI)</span>
+            <span class="status-badge" :class="getStatusClass(appStatus.status)">
+              <span class="badge-dot" :class="appStatus.status === 'UP' ? 'pulse' : ''" aria-hidden="true"></span>
+              {{ appStatus.status }}
+            </span>
+          </div>
+
+          <div class="ledger-body">
+            <div class="ledger-row">
+              <span class="ledger-key">서비스 포트</span>
+              <span class="ledger-val mono">{{ apiPort }}</span>
+            </div>
+            <div class="ledger-row">
+              <span class="ledger-key">헬스 엔드포인트</span>
+              <span class="ledger-val mono">/api/health</span>
+            </div>
+            <div class="ledger-row">
+              <span class="ledger-key">응답 상태</span>
+              <span class="ledger-val mono">{{ appStatus.status === 'UP' ? '200 OK' : appStatus.status }}</span>
+            </div>
+            <div class="ledger-row">
+              <span class="ledger-key">실시간 이벤트 채널</span>
+              <span class="ledger-val mono">/api/channel-events</span>
+            </div>
+            <div v-if="isAppFailed" class="ledger-error-bar" role="alert">
+              <span>Application Server에 연결할 수 없습니다.</span>
+              <button type="button" class="ledger-retry-btn" @click="$emit('retry')">다시 시도</button>
             </div>
           </div>
-          <!-- 연결 상태 배지: App.vue 전역 클래스 사용 -->
-          <span class="status-badge" :class="getConnectionClass(asteriskStatus.connectionState)">
-            <span class="badge-dot" :class="asteriskStatus.connectionState === 'CONNECTED' ? 'pulse' : ''"></span>
-            {{ asteriskStatus.connectionState }}
-          </span>
         </div>
-        <div class="card-body">
-          <div class="card-row">
-            <span class="card-row-label">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="2" width="20" height="8" rx="2"/>
-                <rect x="2" y="14" width="20" height="8" rx="2"/>
-                <line x1="6" y1="6" x2="6.01" y2="6"/>
-                <line x1="6" y1="18" x2="6.01" y2="18"/>
-              </svg>
-              Host
-            </span>
-            <span class="card-row-value mono">{{ asteriskStatus.host }}</span>
-          </div>
-          <div class="card-divider"></div>
-          <div class="card-row">
-            <span class="card-row-label">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                <circle cx="12" cy="7" r="4"/>
-              </svg>
-              User
-            </span>
-            <span class="card-row-value mono">{{ asteriskStatus.username }}</span>
-          </div>
-          <div class="card-row">
-            <span class="card-row-label">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="3"/>
-                <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/>
-              </svg>
-              Version
-            </span>
-            <span class="card-row-value mono">{{ asteriskStatus.asteriskVersion }}</span>
-          </div>
-          <div class="card-divider"></div>
-          <div class="card-row">
-            <span class="card-row-label">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/>
-                <line x1="8" y1="2" x2="8" y2="18"/>
-                <line x1="16" y1="6" x2="16" y2="22"/>
-              </svg>
-              State
-            </span>
-            <span class="status-badge" :class="getConnectionClass(asteriskStatus.connectionState)" style="font-size: 11px; padding: 3px 8px;">
-              <span class="badge-dot" :class="asteriskStatus.connectionState === 'CONNECTED' ? 'pulse' : ''"></span>
+
+        <!-- Asterisk PBX 원장 열 -->
+        <div class="ledger-col" role="region" aria-label="Asterisk PBX 연결 상태">
+          <div class="ledger-head">
+            <div class="ledger-title-group">
+              <h3 class="ledger-title">Asterisk PBX</h3>
+              <span class="ledger-subtitle">VoIP Telephony Engine · AMI &amp; PJSIP</span>
+            </div>
+            <span class="status-badge" :class="getConnectionClass(asteriskStatus.connectionState)">
+              <span class="badge-dot" :class="asteriskStatus.connectionState === 'CONNECTED' ? 'pulse' : ''" aria-hidden="true"></span>
               {{ asteriskStatus.connectionState }}
             </span>
           </div>
+
+          <div class="ledger-body">
+            <div class="ledger-row">
+              <span class="ledger-key">AMI 호스트</span>
+              <span class="ledger-val mono">{{ formatField(asteriskStatus.host) }}</span>
+            </div>
+            <div class="ledger-row">
+              <span class="ledger-key">AMI 계정</span>
+              <span class="ledger-val mono">{{ formatField(asteriskStatus.username) }}</span>
+            </div>
+            <div class="ledger-row">
+              <span class="ledger-key">Asterisk 버전</span>
+              <span class="ledger-val mono">{{ formatField(asteriskStatus.asteriskVersion) }}</span>
+            </div>
+            <div class="ledger-row">
+              <span class="ledger-key">헬스 체크 주기</span>
+              <span class="ledger-val mono">30s 자동 폴링</span>
+            </div>
+            <div v-if="isAsteriskFailed" class="ledger-error-bar" role="alert">
+              <span>Asterisk AMI 서버에 연결할 수 없습니다.</span>
+              <button type="button" class="ledger-retry-btn" @click="$emit('retry')">다시 시도</button>
+            </div>
+          </div>
         </div>
-      </div>
-
-    </div>
-
-    <!-- 빠른 이동 섹션 -->
-    <div class="quick-action-section">
-      <div class="section-header">
-        <span class="section-title">빠른 이동</span>
-      </div>
-      <div class="action-cards-row">
-
-        <!-- 수동 콜 빠른 이동 카드 -->
-        <button type="button" class="action-card" @click="$emit('navigate', 'dial')">
-          <div class="action-card-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/>
-            </svg>
-          </div>
-          <div class="action-card-text">
-            <div class="action-card-title">수동 콜 (다이얼러)</div>
-            <div class="action-card-desc">번호를 입력하여 발신 통화를 시작합니다</div>
-          </div>
-          <div class="action-card-arrow">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="9 18 15 12 9 6"/>
-            </svg>
-          </div>
-        </button>
-
-        <!-- 녹음 파일 관리 빠른 이동 카드 -->
-        <button type="button" class="action-card" @click="$emit('navigate', 'recordings')">
-          <div class="action-card-icon green-bg">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 15c1.66 0 3-1.34 3-3V6c0-1.66-1.34-3-3-3S9 4.34 9 6v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 15.2 14.47 17 12 17s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V21c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/>
-            </svg>
-          </div>
-          <div class="action-card-text">
-            <div class="action-card-title">녹음 파일 관리</div>
-            <div class="action-card-desc">저장된 통화 녹음 파일을 조회하고 다운로드합니다</div>
-          </div>
-          <div class="action-card-arrow">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="9 18 15 12 9 6"/>
-            </svg>
-          </div>
-        </button>
 
       </div>
-    </div>
+    </section>
 
-  </main>
+  </div>
 </template>
 
 <script setup>
+// 1. 외부 라이브러리 import
+import { computed } from 'vue';
+
 // 3. defineProps / defineEmits
-defineProps({
+const props = defineProps({
   appStatus: {
     type: Object,
     required: true
-    // { status: String, timestamp: Date|null }
   },
   asteriskStatus: {
     type: Object,
     required: true
-    // { host, username, connectionState, asteriskVersion }
   },
   lastUpdated: {
     type: Date,
     default: null
+  },
+  isLoading: {
+    type: Boolean,
+    default: false
+  },
+  apiPort: {
+    type: String,
+    default: ':8090'
   }
 });
 
-defineEmits(['navigate']);
+defineEmits(['navigate', 'retry']);
+
+// 6. computed
+const isAppFailed = computed(() =>
+  ['DOWN', 'OFFLINE', 'ERROR'].includes(props.appStatus.status)
+);
+
+const isAsteriskFailed = computed(() =>
+  ['ERROR', 'OFFLINE', 'DISCONNECTED'].includes(props.asteriskStatus.connectionState)
+);
+
+const isDialReady = computed(() =>
+  props.appStatus.status === 'UP' && props.asteriskStatus.connectionState === 'CONNECTED'
+);
 
 // 7. 일반 함수
 
-/**
- * Application Server 상태 값에 따라 status-badge CSS 클래스를 반환합니다.
- * App.vue 전역 스타일에 정의된 badge-* 클래스를 사용합니다.
- * @param {string} status - 'UP' | 'DOWN' | 'OFFLINE' | 'CHECKING...'
- * @returns {string}
- */
+function formatField(value) {
+  if (props.isLoading && !value) return '확인 중...';
+  return value || '—';
+}
+
 function getStatusClass(status) {
   if (status === 'UP') return 'badge-success';
   if (status === 'CHECKING...') return 'badge-warning';
   return 'badge-error';
 }
 
-/**
- * Asterisk 연결 상태 값에 따라 status-badge CSS 클래스를 반환합니다.
- * App.vue 전역 스타일에 정의된 badge-* 클래스를 사용합니다.
- * @param {string} state - 'CONNECTED' | 'UNKNOWN' | 'ERROR' | 'OFFLINE'
- * @returns {string}
- */
 function getConnectionClass(state) {
   if (state === 'CONNECTED') return 'badge-success';
-  if (state === 'UNKNOWN') return 'badge-warning';
+  if (state === 'UNKNOWN' || state === 'CONNECTING') return 'badge-warning';
   return 'badge-error';
-}
-
-/**
- * Date 객체를 HH:MM:SS 형식의 시간 문자열로 변환합니다.
- * @param {Date|null} timestamp
- * @returns {string}
- */
-function formatTime(timestamp) {
-  if (!timestamp) return '';
-  return new Date(timestamp).toLocaleTimeString('en-GB', { hour12: false });
 }
 </script>
 
 <style scoped>
-/* ==================== 요약 스트립 ==================== */
-
-.summary-strip {
+.dashboard-desk {
   display: flex;
-  gap: 16px;
-  margin-bottom: 28px;
+  flex-direction: column;
+  gap: 26px;
 }
 
-.summary-chip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  padding: 10px 16px;
-  font-size: 13px;
-  color: var(--color-text-secondary);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
+/* ==================== 상단 3열 비대칭 작업 론치 레인 ==================== */
 
-.summary-chip .chip-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.chip-dot.success { background: var(--color-success); }
-.chip-dot.error   { background: var(--color-error); }
-.chip-dot.warning { background: var(--color-warning); }
-
-.summary-chip .chip-label {
-  font-weight: 500;
-  color: var(--color-text-primary);
-}
-
-.last-updated-bar {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  padding: 10px 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-.last-updated-bar svg {
-  width: 13px;
-  height: 13px;
-  opacity: 0.6;
-}
-
-.last-updated-bar .time-value {
-  font-weight: 600;
-  color: var(--color-text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ==================== 섹션 헤더 ==================== */
-
-.section-header {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
-.section-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--color-text-primary);
-  letter-spacing: 0.2px;
-}
-
-.section-count {
-  font-size: 12px;
-  color: var(--color-text-secondary);
-}
-
-/* ==================== 상태 카드 ==================== */
-
-.cards-grid {
+.launch-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 20px;
-  margin-bottom: 28px;
+  grid-template-columns: 1.45fr 1fr 1fr;
+  gap: 16px;
 }
 
-.status-card {
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-  transition: box-shadow 0.2s, transform 0.2s;
-}
-
-.status-card:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-  transform: translateY(-1px);
-}
-
-.card-header {
-  padding: 18px 20px 14px;
+.launch-tile {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
   justify-content: space-between;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.card-header-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.card-icon-wrap {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.card-icon-wrap.blue {
-  background: #eff4ff;
-}
-
-.card-icon-wrap.purple {
-  background: #f3f0ff;
-}
-
-.card-icon-wrap svg {
-  width: 20px;
-  height: 20px;
-}
-
-.card-icon-wrap.blue svg   { color: #4a7cf7; }
-.card-icon-wrap.purple svg { color: #7c3aed; }
-
-.card-title-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.card-title {
-  font-size: 14px;
-  font-weight: 700;
+  gap: 14px;
+  padding: 20px 22px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-warm);
   color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.16s, background 0.16s, transform 0.16s, box-shadow 0.16s;
 }
 
-.card-subtitle {
-  font-size: 11.5px;
-  color: var(--color-text-secondary);
+.launch-tile:hover {
+  border-color: var(--color-primary);
+  background: var(--color-card);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(31, 28, 24, 0.08);
 }
 
-.card-body {
-  padding: 16px 20px 18px;
+.launch-tile--primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary-hover);
+  color: #ffffff;
+}
+
+.launch-tile--primary:hover {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+  box-shadow: 0 6px 18px rgba(39, 76, 119, 0.24);
+}
+
+.launch-top {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
 }
 
-.card-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.card-row-label {
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.card-row-label svg {
-  width: 13px;
-  height: 13px;
-  opacity: 0.6;
-}
-
-.card-row-value {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.card-row-value.mono {
-  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
-  font-size: 12.5px;
-  color: var(--color-text-secondary);
-  font-weight: 500;
-}
-
-.card-divider {
-  height: 1px;
-  background: var(--color-border);
-  margin: 2px 0;
-}
-
-/* ==================== 빠른 이동 카드 ==================== */
-
-.quick-action-section {
-  margin-top: 4px;
-}
-
-.action-cards-row {
-  display: flex;
-  gap: 16px;
-}
-
-.action-card {
-  flex: 1;
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  padding: 20px;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  cursor: pointer;
-  text-decoration: none;
-  color: inherit;
-  transition: box-shadow 0.2s, transform 0.2s, border-color 0.2s;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-  text-align: left;
-  font-family: inherit;
-}
-
-.action-card:hover:not(.action-card--disabled) {
-  box-shadow: 0 4px 16px rgba(74, 124, 247, 0.14);
-  transform: translateY(-1px);
-  border-color: #c3d5fd;
-}
-
-/* 미구현 기능 카드: 클릭 불가 */
-.action-card--disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.action-card-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  background: #eff4ff;
-  display: flex;
+.launch-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.action-card-icon svg {
-  width: 24px;
-  height: 24px;
+.launch-icon--subtle {
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
   color: var(--color-primary);
 }
 
-.action-card-icon.green-bg {
-  background: var(--color-success-bg);
+.launch-icon svg {
+  width: 17px;
+  height: 17px;
 }
 
-.action-card-icon.green-bg svg {
-  color: var(--color-success);
+.launch-live-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
-.action-card-text {
+.launch-live-tag.is-ready {
+  background: rgba(255, 255, 255, 0.16);
+  color: #f0fdf4;
+}
+
+.launch-live-tag.is-warn {
+  background: rgba(254, 248, 231, 0.18);
+  color: #fef3c7;
+}
+
+.live-tag-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6ee7b7;
+}
+
+.launch-live-tag.is-warn .live-tag-dot {
+  background: #fcd34d;
+}
+
+.launch-meta-tag {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border-soft);
+  white-space: nowrap;
+}
+
+.launch-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.launch-title {
+  font-size: 16.5px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  margin: 0;
+}
+
+.launch-desc {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+
+.launch-tile--primary .launch-desc {
+  color: #dbe8f8;
+}
+
+.launch-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border-soft);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.launch-tile--primary .launch-foot {
+  border-top-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.launch-foot svg {
+  width: 15px;
+  height: 15px;
+  transition: transform 0.16s;
+}
+
+.launch-tile:hover .launch-foot svg {
+  transform: translateX(3px);
+}
+
+/* ==================== 하단 2열 시스템 연결 스펙 원장 (플랫 아카이브 룰) ==================== */
+
+.ledger-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border-top: 1.5px solid var(--color-border-strong);
+  border-bottom: 1px solid var(--color-border);
+  padding-top: 16px;
+}
+
+.ledger-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.ledger-section-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--color-text-primary);
+  margin: 0;
+}
+
+.ledger-section-meta {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.ledger-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+}
+
+.ledger-col {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 0 12px;
+}
+
+.ledger-col:first-child {
+  padding-right: 28px;
+  border-right: 1px solid var(--color-border);
+}
+
+.ledger-col:last-child {
+  padding-left: 28px;
+}
+
+.ledger-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ledger-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ledger-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--color-text-primary);
+  margin: 0;
+}
+
+.ledger-subtitle {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.ledger-body {
+  display: flex;
+  flex-direction: column;
   flex: 1;
 }
 
-.action-card-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--color-text-primary);
-  margin-bottom: 3px;
-}
-
-.action-card-desc {
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  line-height: 1.4;
-}
-
-.action-card-arrow {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--color-bg);
+.ledger-row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: background 0.15s;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--color-border-soft);
 }
 
-.action-card:hover:not(.action-card--disabled) .action-card-arrow {
-  background: #dce8fd;
+.ledger-row:last-child {
+  border-bottom: none;
 }
 
-.action-card-arrow svg {
-  width: 14px;
-  height: 14px;
+.ledger-key {
+  font-size: 13px;
+  font-weight: 600;
   color: var(--color-text-secondary);
+}
+
+.ledger-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  text-align: right;
+}
+
+.ledger-val.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-error-bar {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
+  color: var(--color-error-ink);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ledger-retry-btn {
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--color-error-border);
+  background: var(--color-card);
+  color: var(--color-error-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: inherit;
+}
+
+.ledger-retry-btn:hover {
+  background: var(--color-error-border);
 }
 
 /* ==================== 반응형 ==================== */
 
-@media (max-width: 900px) {
-  .cards-grid {
+@media (max-width: 1080px) {
+  .launch-grid {
     grid-template-columns: 1fr;
-  }
-
-  .action-cards-row {
-    flex-direction: column;
   }
 }
 
-@media (max-width: 720px) {
-  .summary-strip {
-    flex-wrap: wrap;
+@media (max-width: 900px) {
+  .ledger-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ledger-col:first-child {
+    padding-right: 0;
+    border-right: none;
+    border-bottom: 1px solid var(--color-border);
+    padding-bottom: 16px;
+  }
+
+  .ledger-col:last-child {
+    padding-left: 0;
+    padding-top: 16px;
   }
 }
 </style>

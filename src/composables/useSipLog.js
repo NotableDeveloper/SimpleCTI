@@ -177,8 +177,14 @@ export function useSipLog(containerRef) {
       // 숫자로 시작하지 않는 항목 = 요청 메시지
       return !/^\d/.test(entry.summary);
     }
-    // 응답 코드 계열 필터 (1xx / 2xx / 3xx / 4xx / 5xx)
     const responseClass = getSipResponseClass(entry.summary);
+    if (filter === 'ok') {
+      return responseClass === '1xx' || responseClass === '2xx' || responseClass === '3xx';
+    }
+    if (filter === 'err') {
+      return responseClass === '4xx' || responseClass === '5xx';
+    }
+    // 개별 응답 코드 계열 필터 (1xx / 2xx / 3xx / 4xx / 5xx)
     return responseClass === filter;
   }
 

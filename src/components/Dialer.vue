@@ -1,221 +1,283 @@
 <template>
   <div class="dialer-page">
 
-    <!-- ==================== 상단 바 ==================== -->
-    <AppTopbar title="수동 콜" breadcrumb="수동 콜">
-      <template #actions>
-        <!-- 대시보드로 돌아가기 버튼 -->
-        <button class="back-btn" @click="$emit('back')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="15 18 9 12 15 6"/>
-          </svg>
-          대시보드로 돌아가기
-        </button>
-      </template>
-    </AppTopbar>
-
-    <!-- ==================== 페이지 본문 ==================== -->
-    <main class="dialer-page-body">
-
-      <!-- SIP 상태 배너 (풀 너비) -->
-      <div class="sip-status-banner">
-        <div class="sip-status-card">
-          <div class="sip-status-left">
-            <!-- SIP 전화 아이콘 -->
-            <div class="sip-icon-wrap">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/>
-              </svg>
-            </div>
-            <div class="sip-label-group">
-              <span class="sip-label">SIP 계정 {{ modeLabel }}</span>
-              <!-- URI에서 사용자 파트만 추출하여 표시 -->
-              <span class="sip-ext">{{ sipConfig.uri ? sipConfig.uri.split('@')[0].replace('sip:', '') : '--' }}</span>
-            </div>
+    <!-- ==================== SIP 상태 배너 ==================== -->
+    <div class="sip-status-banner">
+      <div class="sip-status-card" role="status" aria-live="polite">
+        <div class="sip-status-left">
+          <div class="sip-icon-wrap" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/>
+            </svg>
           </div>
-          <!-- callStatus에 따른 배지 클래스 동적 바인딩 -->
+          <div class="sip-label-group">
+            <span class="sip-label">SIP 계정 {{ modeLabel }}</span>
+            <span class="sip-ext">{{ sipConfig.uri ? sipConfig.uri.split('@')[0].replace('sip:', '') : '--' }}</span>
+          </div>
+        </div>
+
+        <div class="sip-status-right">
+          <button
+            v-if="callStatus === CALL_STATUS.IDLE"
+            type="button"
+            class="sip-reconnect-btn"
+            @click="reconnectSip"
+          >
+            SIP 재연결
+          </button>
           <span class="status-badge" :class="getSipBadgeClass(callStatus)">
-            <span class="badge-dot" :class="{ pulse: callStatus !== 'Idle' }"></span>
+            <span class="badge-dot" :class="{ pulse: callStatus !== CALL_STATUS.IDLE }" aria-hidden="true"></span>
             {{ getSipStatusLabel(callStatus) }}
           </span>
         </div>
       </div>
 
-      <!-- 3단 레이아웃: 다이얼러(왼쪽) + 채널 모니터(중간) + SIP 로그(오른쪽) -->
-      <div class="dual-layout">
-
-        <!-- ===== 왼쪽: 다이얼러 카드 ===== -->
-        <div class="dialer-card">
-
-          <!-- 전화번호 입력 영역 -->
-          <DialerDisplay
-            v-model="targetNumber"
-            :callStatus="callStatus"
-            :isInProgress="isInProgress"
-            :elapsedSeconds="elapsedSeconds"
-            @backspace="backspace"
-            @submit="dial(targetNumber, recordingEnabled)"
-          />
-
-          <!-- 키패드 -->
-          <DialerKeypad :disabled="isInProgress" @digit-pressed="appendDigit" />
-
-          <!-- 녹음 토글 + 발신/종료 버튼 -->
-          <DialerActions
-            :callStatus="callStatus"
-            :recordingEnabled="recordingEnabled"
-            :isInProgress="isInProgress"
-            @update:recordingEnabled="recordingEnabled = $event"
-            @dial="dial(targetNumber, recordingEnabled)"
-            @hangup="hangup"
-          />
-
+      <!-- 인라인 SIP 오류 배너 (window.alert 대체) -->
+      <div v-if="sipError" class="sip-alert-banner" role="alert">
+        <div class="sip-alert-left">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <span>{{ sipError }}</span>
         </div>
-        <!-- /dialer-card -->
+        <div class="sip-alert-actions">
+          <button
+            v-if="callStatus === CALL_STATUS.IDLE"
+            type="button"
+            class="sip-alert-btn"
+            @click="reconnectSip"
+          >
+            재연결
+          </button>
+          <button
+            type="button"
+            class="sip-alert-close"
+            aria-label="오류 메시지 닫기"
+            @click="clearSipError"
+          >
+            닫기
+          </button>
+        </div>
+      </div>
 
-        <!-- ===== 중간: 채널 모니터 패널 ===== -->
-        <ChannelMonitorPanel
-          :agent-account="agentAccount"
-          :call-status="callStatus"
+      <!-- 인라인 수신 전화 카드 (window.confirm 대체) -->
+      <div v-if="incomingInvitation" class="incoming-call-banner" role="alertdialog" aria-label="수신 전화 알림">
+        <div class="incoming-call-info">
+          <span class="badge-dot pulse incoming-dot" aria-hidden="true"></span>
+          <span class="incoming-label">수신 전화</span>
+          <span class="incoming-caller">{{ incomingCaller }}</span>
+        </div>
+        <div class="incoming-call-actions">
+          <button type="button" class="incoming-btn incoming-accept" @click="acceptIncomingCall">
+            수락
+          </button>
+          <button type="button" class="incoming-btn incoming-reject" @click="rejectIncomingCall">
+            거절
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3단 레이아웃: 다이얼러(왼쪽) + 채널 모니터(중간) + SIP 로그(오른쪽) -->
+    <div class="dual-layout">
+
+      <!-- ===== 왼쪽: 다이얼러 카드 ===== -->
+      <section class="dialer-card" aria-label="수동 발신 다이얼러">
+        <DialerDisplay
+          v-model="targetNumber"
+          :callStatus="callStatus"
+          :isInProgress="isInProgress"
+          :elapsedSeconds="elapsedSeconds"
+          :recentNumbers="recentNumbers"
+          :dialHint="dialHint"
+          @backspace="backspace"
+          @clear="clearNumber"
+          @select-recent="selectRecent"
+          @submit="handleDial"
         />
 
-        <!-- ===== 오른쪽: SIP 로그 패널 ===== -->
-        <SipLogPanel ref="sipLogPanel" :call-status="callStatus" />
+        <DialerKeypad :disabled="isInProgress" @digit-pressed="appendDigit" />
 
-      </div>
-      <!-- /dual-layout -->
+        <DialerActions
+          :callStatus="callStatus"
+          :recordingEnabled="recordingEnabled"
+          :isInProgress="isInProgress"
+          :isMuted="isMuted"
+          @update:recordingEnabled="recordingEnabled = $event"
+          @dial="handleDial"
+          @hangup="hangup"
+          @toggle-mute="toggleMute"
+        />
+      </section>
 
-    </main>
-    <!-- /dialer-page-body -->
+      <!-- ===== 중간: 채널 모니터 패널 ===== -->
+      <ChannelMonitorPanel
+        :agent-account="agentAccount"
+        :call-status="callStatus"
+      />
+
+      <!-- ===== 오른쪽: SIP 로그 패널 ===== -->
+      <SipLogPanel ref="sipLogPanel" :call-status="callStatus" />
+
+    </div>
 
     <!-- WebRTC 원격 오디오 (숨김 요소) -->
     <audio ref="remoteAudio" autoplay></audio>
 
   </div>
-  <!-- /dialer-page -->
 </template>
 
 <script>
 import { ref } from 'vue';
-import { useSip } from '@/composables/useSip';
+import { useSip, CALL_STATUS } from '@/composables/useSip';
 import SipLogPanel from './dialer/SipLogPanel.vue';
 import DialerDisplay from './dialer/DialerDisplay.vue';
 import DialerKeypad from './dialer/DialerKeypad.vue';
 import DialerActions from './dialer/DialerActions.vue';
 import ChannelMonitorPanel from './dialer/ChannelMonitorPanel.vue';
-import AppTopbar from '@/components/common/AppTopbar.vue';
 
 export default {
   name: 'DialerPage',
-  emits: ['back'],
-  components: { SipLogPanel, DialerDisplay, DialerKeypad, DialerActions, ChannelMonitorPanel, AppTopbar },
+  emits: ['back', 'call-state-change'],
+  components: { SipLogPanel, DialerDisplay, DialerKeypad, DialerActions, ChannelMonitorPanel },
   setup() {
-    // SipLogPanel 컴포넌트 ref: handleSipLogConnector 접근용
     const sipLogPanel = ref(null);
-
-    // logConnector는 SipLogPanel이 마운트된 이후부터 동작합니다.
     const logConnector = (level, category, label, content) => {
       sipLogPanel.value?.handleSipLogConnector(level, category, label, content);
     };
 
-    // useSip에 오디오 ref와 logConnector를 전달합니다.
     const remoteAudio = ref(null);
     const sip = useSip(remoteAudio, logConnector);
 
-    return { sipLogPanel, remoteAudio, ...sip };
+    return { sipLogPanel, remoteAudio, CALL_STATUS, ...sip };
   },
   data() {
+    const mode = this.sipConfig.ctiMode;
+    const modeLabels = {
+      develop: '· 개발용 모의 발신',
+      pstn: '· PSTN 실발신 (9 + 국내번호)'
+    };
+    const dialHints = {
+      develop: '개발 모드: 내선 또는 테스트 번호 입력 후 Enter',
+      pstn: 'PSTN 모드: 9 + 국내 전화번호 입력 후 Enter'
+    };
     return {
-      modeLabel: { develop: '· 개발용 모의 발신', pstn: '· PSTN 실발신 (9 + 국내번호)' }[process.env.VUE_APP_CTI_MODE],
+      modeLabel: modeLabels[mode] || '',
+      dialHint: dialHints[mode] || '번호를 입력하거나 키패드를 눌러 발신하세요',
       targetNumber: '',
       recordingEnabled: false,
-      // application.properties의 outbound.account와 동일한 값
-      // ChannelMonitorPanel에서 상담사 채널 식별에 사용됩니다.
-      agentAccount: process.env.VUE_APP_AGENT_ACCOUNT || '5005'
+      recentNumbers: [],
+      agentAccount: this.sipConfig.agentAccount
+    };
+  },
+  watch: {
+    callStatus() {
+      this.emitCallState();
+    },
+    elapsedSeconds() {
+      if (this.isInProgress) this.emitCallState();
+    },
+    targetNumber() {
+      if (this.isInProgress) this.emitCallState();
     }
   },
   methods: {
-    /**
-     * 키패드 입력: targetNumber에 숫자/기호를 추가합니다.
-     * @param {string} digit - 입력할 숫자 또는 기호
-     */
+    emitCallState() {
+      this.$emit('call-state-change', {
+        isInProgress: this.isInProgress,
+        callStatus: this.callStatus,
+        targetNumber: this.targetNumber,
+        elapsedSeconds: this.elapsedSeconds
+      });
+    },
     appendDigit(digit) {
+      if (this.targetNumber.length >= 20) return;
       this.targetNumber += digit;
     },
-
-    /**
-     * 입력된 전화번호의 마지막 자리를 삭제합니다.
-     */
     backspace() {
       this.targetNumber = this.targetNumber.slice(0, -1);
+    },
+    clearNumber() {
+      this.targetNumber = '';
+    },
+    selectRecent(num) {
+      if (!this.isInProgress) {
+        this.targetNumber = num;
+      }
+    },
+    async handleDial() {
+      const ok = await this.dial(this.targetNumber, this.recordingEnabled);
+      if (ok) {
+        const cleaned = this.targetNumber.trim();
+        this.recentNumbers = [
+          cleaned,
+          ...this.recentNumbers.filter(n => n !== cleaned)
+        ].slice(0, 3);
+      }
     }
   },
   mounted() {
     this.initSip();
+    this.emitCallState();
   },
   beforeUnmount() {
     this.destroySip();
   }
-}
+};
 </script>
 
 <style scoped>
-/*
- * Dialer.vue 전용 스타일
- * App.vue의 :root CSS 변수를 그대로 참조합니다. 중복 선언하지 않습니다.
- */
-
 /* ==================== 페이지 래퍼 ==================== */
 
-/*
- * App.vue의 .page-body--dialer (padding: 24px 32px) 내에 렌더링되므로,
- * 음수 마진으로 부모 패딩을 상쇄하여 topbar가 full-width sticky로 동작하도록 합니다.
- */
 .dialer-page {
-  margin: -24px -32px;
   display: flex;
   flex-direction: column;
-  min-height: calc(100vh - 60px); /* 60px = App.vue topbar 높이 */
+  gap: 16px;
+  min-width: 0;
 }
 
-/* ==================== 페이지 본문 ==================== */
-
-.dialer-page-body {
-  padding: 28px 32px;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-/* ==================== SIP 상태 배너 ==================== */
+/* ==================== SIP 상태 배너 (원장 리본 스타일) ==================== */
 
 .sip-status-banner {
   width: 100%;
-  margin-bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .sip-status-card {
-  background: var(--color-card);
+  background: var(--color-surface-subtle);
   border: 1px solid var(--color-border);
-  border-radius: 12px;
-  padding: 14px 20px;
+  border-radius: 8px;
+  padding: 12px 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  gap: 12px;
 }
 
 .sip-status-left {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+}
+
+.sip-status-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .sip-icon-wrap {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: #eff4ff;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -223,8 +285,8 @@ export default {
 }
 
 .sip-icon-wrap svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   color: var(--color-primary);
 }
 
@@ -232,127 +294,248 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 1px;
+  min-width: 0;
 }
 
 .sip-label {
   font-size: 12px;
   color: var(--color-text-secondary);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .sip-ext {
   font-size: 13.5px;
   font-weight: 700;
   color: var(--color-text-primary);
-  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
-/* ==================== 상태 배지 (badge-incall 추가 정의) ==================== */
+.sip-reconnect-btn {
+  padding: 5px 11px;
+  border-radius: 5px;
+  border: 1px solid var(--color-primary-border);
+  background: var(--color-card);
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  font-family: inherit;
+}
 
-/* badge-success, badge-warning, badge-offline, badge-error는 App.vue 전역에 정의되어 있으므로
-   여기서는 badge-incall만 추가 정의합니다. */
+.sip-reconnect-btn:hover {
+  background: var(--color-primary-bg);
+  border-color: var(--color-primary);
+}
+
+/* 인라인 오류 배너 */
+.sip-alert-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  border-radius: 8px;
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
+  color: var(--color-error-ink);
+  font-size: 13px;
+}
+
+.sip-alert-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sip-alert-left svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.sip-alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sip-alert-btn,
+.sip-alert-close {
+  padding: 4px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.sip-alert-btn {
+  border: 1px solid var(--color-error-border);
+  background: var(--color-card);
+  color: var(--color-error-ink);
+}
+
+.sip-alert-btn:hover {
+  background: var(--color-error-border);
+}
+
+.sip-alert-close {
+  border: none;
+  background: transparent;
+  color: var(--color-error-ink);
+}
+
+.sip-alert-close:hover {
+  text-decoration: underline;
+}
+
+/* 인라인 수신 전화 배너 */
+.incoming-call-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--color-violet-bg);
+  border: 1px solid var(--color-violet-border);
+  color: var(--color-violet-deep);
+}
+
+.incoming-call-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.incoming-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-violet);
+}
+
+.incoming-label {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.incoming-caller {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.incoming-call-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.incoming-btn {
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  color: #ffffff;
+  font-family: inherit;
+}
+
+.incoming-accept {
+  background: var(--color-success);
+}
+
+.incoming-accept:hover {
+  background: var(--color-success-hover);
+}
+
+.incoming-reject {
+  background: var(--color-error);
+}
+
+.incoming-reject:hover {
+  background: var(--color-error-hover);
+}
+
+/* ==================== 상태 배지 (badge-incall) ==================== */
+
 .badge-incall {
-  background: #fdf0ff;
-  color: #7c3aed;
-  border: 1px solid #ddd1f7;
+  background: var(--color-violet-bg);
+  color: var(--color-violet-deep);
+  border: 1px solid var(--color-violet-border);
 }
 
 .badge-incall .badge-dot {
-  background: #7c3aed;
+  background: var(--color-violet);
 }
 
-/* pulse 애니메이션은 App.vue 전역에 정의되어 있으므로 여기서 중복 선언하지 않습니다. */
-
-/* ==================== 2단 레이아웃 ==================== */
+/* ==================== 3단 워크벤치 그리드 ==================== */
 
 .dual-layout {
   display: grid;
-  grid-template-columns: 380px 340px 1fr;
-  gap: 20px;
-  align-items: start;
-  flex: 1;
+  grid-template-columns: minmax(308px, 344px) minmax(292px, 326px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+  min-width: 0;
 }
 
-/* ==================== 다이얼러 카드 ==================== */
+/* ==================== 다이얼러 원장 패널 ==================== */
 
 .dialer-card {
   width: 100%;
   background: var(--color-card);
   border: 1px solid var(--color-border);
-  border-radius: 16px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.07);
+  border-radius: 8px;
   overflow: hidden;
-}
-
-/* ==================== 대시보드로 돌아가기 버튼 ==================== */
-
-.back-btn {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  border-radius: 7px;
-  border: 1px solid var(--color-border);
-  background: var(--color-card);
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s;
-  text-decoration: none;
-  font-family: inherit;
-}
-
-.back-btn:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-  background: #f0f5ff;
-}
-
-.back-btn svg {
-  width: 14px;
-  height: 14px;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 /* ==================== 반응형 ==================== */
 
-/* 1280px 이하: 채널 모니터를 아래로 내림 */
 @media (max-width: 1280px) {
   .dual-layout {
-    grid-template-columns: 380px 1fr;
-    grid-template-rows: auto auto;
+    grid-template-columns: minmax(308px, 352px) minmax(0, 1fr);
   }
-  /* 채널 모니터 패널: 2행 전체 */
+
   .dual-layout > :nth-child(2) {
     grid-column: 1 / -1;
     grid-row: 2;
   }
 }
 
-/* 1024px 이하: 전체 1단 세로 배치 */
 @media (max-width: 1024px) {
   .dual-layout {
     grid-template-columns: 1fr;
-    grid-template-rows: auto;
   }
+
   .dual-layout > :nth-child(2) {
     grid-column: auto;
     grid-row: auto;
   }
 
   .dialer-card {
-    max-width: 480px;
+    max-width: 460px;
     margin: 0 auto;
   }
 }
 
 @media (max-width: 480px) {
-  .dialer-page-body {
-    padding: 20px 16px;
-  }
-
   .dialer-card {
     max-width: 100%;
+  }
+
+  .sip-status-card,
+  .sip-alert-banner,
+  .incoming-call-banner {
+    flex-wrap: wrap;
   }
 }
 </style>

@@ -1,10 +1,11 @@
 <template>
   <!-- ==================== 키패드 ==================== -->
   <div class="keypad-section">
-    <div class="keypad-grid">
+    <div class="keypad-grid" role="group" aria-label="전화 키패드">
       <button
         v-for="key in keys"
         :key="key.digit"
+        type="button"
         class="key-btn"
         :class="{ 'key-special': key.special }"
         @click="$emit('digit-pressed', key.digit)"
@@ -12,8 +13,8 @@
         :aria-label="key.digit"
       >
         <span class="key-digit">{{ key.digit }}</span>
-        <!-- 서브 레이블이 있는 경우에만 렌더링 -->
-        <span v-if="key.sub" class="key-sub">{{ key.sub }}</span>
+        <!-- 서브 레이블은 장식적 알파벳 힌트로 스크린리더에서 제외 -->
+        <span v-if="key.sub" class="key-sub" aria-hidden="true">{{ key.sub }}</span>
       </button>
     </div>
   </div>
@@ -48,7 +49,7 @@ defineEmits(['digit-pressed']);
 /* ==================== 키패드 ==================== */
 
 .keypad-section {
-  padding: 20px 24px;
+  padding: 18px 22px;
 }
 
 .keypad-grid {
@@ -59,29 +60,29 @@ defineEmits(['digit-pressed']);
 
 .key-btn {
   aspect-ratio: 1 / 0.82;
-  border-radius: 12px;
+  border-radius: 8px;
   border: 1.5px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-sheet);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.12s;
+  transition: border-color 0.12s, background 0.12s, box-shadow 0.12s, transform 0.12s;
   user-select: none;
-  gap: 1px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  gap: 2px;
+  box-shadow: 0 1px 2px rgba(31, 28, 24, 0.05);
 }
 
 .key-btn:hover:not(:disabled) {
-  border-color: #c3d5fd;
-  background: #f4f8ff;
-  box-shadow: 0 2px 8px rgba(74, 124, 247, 0.12);
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-bg);
+  box-shadow: 0 2px 6px rgba(39, 76, 119, 0.12);
 }
 
 .key-btn:active:not(:disabled) {
-  transform: scale(0.92);
-  background: #e8f0ff;
+  transform: scale(0.94);
+  background: var(--color-primary-soft);
   border-color: var(--color-primary);
 }
 
@@ -95,14 +96,14 @@ defineEmits(['digit-pressed']);
   font-weight: 700;
   color: var(--color-text-primary);
   line-height: 1;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
 }
 
 .key-sub {
-  font-size: 8.5px;
+  font-size: 10px;
   font-weight: 500;
   color: var(--color-text-secondary);
-  letter-spacing: 1px;
+  letter-spacing: 0.8px;
   text-transform: uppercase;
   line-height: 1;
 }

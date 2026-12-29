@@ -1,5 +1,3 @@
-console.log('[DEBUG] useChannelMonitor.js Source Code Evaluated');
-
 // [Composition API]
 import { ref, computed, onUnmounted } from 'vue';
 
@@ -24,12 +22,8 @@ export function useChannelMonitor(agentAccount) {
   const activeLinkedId = computed(() => {
     const channels = Object.values(channelMap.value);
     const bridged = channels.find(c => c.bridgeUniqueId);
-    if (bridged) {
-      console.log('[ChannelMonitor] Found active linkedId from bridged channel:', bridged.linkedId);
-      return bridged.linkedId;
-    }
-    const last = channels.length > 0 ? channels[channels.length - 1].linkedId : null;
-    return last;
+    if (bridged) return bridged.linkedId;
+    return channels.length > 0 ? channels[channels.length - 1].linkedId : null;
   });
 
   /** 상담사 채널 정보 (channel 필드에 agentAccount 포함 여부로 판단) */
@@ -38,7 +32,6 @@ export function useChannelMonitor(agentAccount) {
     const found = Object.values(channelMap.value).find(c =>
       c.channel && (c.channel.includes(agentAccount) || (c.callerIdNum === agentAccount))
     );
-    if (found) console.log('[ChannelMonitor] Agent channel matched:', found.channel);
     return found || null;
   });
 
@@ -50,7 +43,6 @@ export function useChannelMonitor(agentAccount) {
     const found = Object.values(channelMap.value).find(c =>
       c.linkedId === linkedId && c.uniqueId !== agentUniqueId
     );
-    if (found) console.log('[ChannelMonitor] Customer channel matched:', found.channel);
     return found || null;
   });
 
@@ -67,22 +59,19 @@ export function useChannelMonitor(agentAccount) {
 
     eventSource.value.addEventListener('connected', () => {
       sseConnected.value = true;
-      console.log('[ChannelMonitor] SSE connected (Status: LIVE)');
       fetchSnapshot();
     });
 
     eventSource.value.addEventListener('channel-update', (event) => {
       try {
         const info = JSON.parse(event.data);
-        console.log('[ChannelMonitor] Received Update:', info.eventType, info.channel, 'LinkedId:', info.linkedId);
         applyChannelUpdate(info);
       } catch (e) {
         console.warn('[ChannelMonitor] Data parse error:', e);
       }
     });
 
-    eventSource.value.onerror = (e) => {
-      console.warn('[ChannelMonitor] SSE error, possibly disconnected:', e);
+    eventSource.value.onerror = () => {
       sseConnected.value = false;
     };
   }
@@ -92,9 +81,14 @@ export function useChannelMonitor(agentAccount) {
       eventSource.value.close();
       eventSource.value = null;
       sseConnected.value = false;
-      channelMap.value = {}; // 상태 초기화
-      console.log('[ChannelMonitor] SSE disconnected and state cleared');
+      channelMap.value = {};
     }
+  }
+
+  /** SSE 연결을 재시도합니다. */
+  function reconnectSse() {
+    disconnectSse();
+    connectSse();
   }
 
   // ==================== 채널 맵 관리 ====================
@@ -109,7 +103,6 @@ export function useChannelMonitor(agentAccount) {
       newMap[info.uniqueId] = { ...(newMap[info.uniqueId] || {}), ...info };
     }
     channelMap.value = newMap;
-    console.log('[ChannelMonitor] Active Channels count:', Object.keys(channelMap.value).length);
   }
 
   async function fetchSnapshot() {
@@ -123,7 +116,6 @@ export function useChannelMonitor(agentAccount) {
       const map = {};
       channels.forEach(c => { map[c.uniqueId] = c; });
       channelMap.value = map;
-      console.log('[ChannelMonitor] Snapshot loaded:', channels.length, 'active channels');
     } catch (e) {
       console.warn('[ChannelMonitor] Failed to fetch snapshot:', e);
     }
@@ -147,7 +139,7 @@ export function useChannelMonitor(agentAccount) {
       'Ring':        '링백',
       'Ringing':     '링잉',
       'Up':          '통화 중',
-      'Busy':        '통화 중',
+      'Busy':        '통화 중(바쁨)',
       'Hangup':      '통화 종료',
       'BridgeLeave': '연결 해제',
     };
@@ -171,6 +163,7 @@ export function useChannelMonitor(agentAccount) {
     isBridged,
     connectSse,
     disconnectSse,
+    reconnectSse,
     clearChannels,
     getStateLabel,
     getStateClass,
