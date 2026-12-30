@@ -35,9 +35,18 @@ public class OutboundCallCommand {
     }
 
     public ManagerResponse executeOriginate(String targetNumber, boolean recordingEnabled) throws Exception {
+        return executeOriginate(targetNumber, recordingEnabled, null);
+    }
+
+    public ManagerResponse executeOriginate(String targetNumber, boolean recordingEnabled, String agentExtension) throws Exception {
         if (targetNumber == null || !targetNumber.matches("[0-9]{1,20}")) {
             throw new IllegalArgumentException("Expected a numeric dial string");
         }
+        String effectiveAccount = (agentExtension == null || agentExtension.isBlank()) ? Account : agentExtension.trim();
+        if (effectiveAccount == null || !effectiveAccount.matches("[0-9A-Za-z_-]{1,32}")) {
+            throw new IllegalArgumentException("Invalid agent extension");
+        }
+
         ManagerConnection connection = amiConnectionManager.getManagerConnection();
 
         if (connection == null || connection.getState() != ManagerConnectionState.CONNECTED) {
@@ -45,7 +54,7 @@ public class OutboundCallCommand {
             throw new IOException("AMI connection is not established or connected.");
         }
 
-        String agentChannel = Channel + Account;
+        String agentChannel = Channel + effectiveAccount;
 
         OriginateAction originateAction = new OriginateAction();
         originateAction.setChannel(agentChannel);
@@ -59,14 +68,14 @@ public class OutboundCallCommand {
         }
         originateAction.setTimeout(30000L);
         originateAction.setCallerId(MainNumber);
-        originateAction.setAccount(Account);
+        originateAction.setAccount(effectiveAccount);
         originateAction.setAsync(true);
         
         if (recordingEnabled) {
             originateAction.setVariable("G_RECORD_CALL", "true");
         }
 
-        log.info("Originating call to {} (recording={})", targetNumber, recordingEnabled);
+        log.info("Originating call from {} to {} (recording={})", effectiveAccount, targetNumber, recordingEnabled);
         log.debug("OriginateAction details: {}", originateAction);
         ManagerResponse response = connection.sendAction(originateAction);
         log.debug("OriginateAction response: {}", response);

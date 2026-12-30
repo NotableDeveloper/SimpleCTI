@@ -11,10 +11,18 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.asteriskjava.manager.action.HangupAction;
+import org.asteriskjava.manager.action.OriginateAction;
+import org.mockito.ArgumentCaptor;
 import simple.simple_cti.ami.AmiConnectionManager;
+import simple.simple_cti.ami.ChannelEventListener;
 import simple.simple_cti.ami.OutboundCallCommand;
 import simple.simple_cti.ami.RecordingEventListener;
+import simple.simple_cti.dto.ChannelInfo;
 
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.mockito.Mockito.*;
@@ -40,6 +48,9 @@ class DialControllerTest {
     @MockitoBean
     private RecordingEventListener recordingEventListener;
 
+    @MockitoBean
+    private ChannelEventListener channelEventListener;
+
     private ManagerConnection managerConnection;
 
     @BeforeEach
@@ -59,6 +70,24 @@ class DialControllerTest {
                         .param("targetNumber", "01012345678"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    void originate_agentExtension을_지정하면_해당_내선으로_발신한다() throws Exception {
+        when(amiConnectionManager.getManagerConnection()).thenReturn(managerConnection);
+        when(managerConnection.getState()).thenReturn(ManagerConnectionState.CONNECTED);
+        when(managerConnection.sendAction(any())).thenReturn(new ManagerResponse());
+        ArgumentCaptor<OriginateAction> captor = ArgumentCaptor.forClass(OriginateAction.class);
+
+        mockMvc.perform(post("/originate")
+                        .param("targetNumber", "01012345678")
+                        .param("agentExtension", "5006"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(managerConnection).sendAction(captor.capture());
+        assertEquals("5006", captor.getValue().getAccount());
+        assertEquals(true, captor.getValue().getChannel().endsWith("5006"));
     }
 
     @Test
@@ -93,5 +122,34 @@ class DialControllerTest {
         // When & Then
         mockMvc.perform(post("/originate"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void hangup_extension을_지정하면_해당_내선의_활성_채널만_종료한다() throws Exception {
+        ChannelInfo ch5006 = new ChannelInfo();
+        ch5006.setChannel("PJSIP/5006-00000002");
+        when(channelEventListener.findActiveChannelByExtension("5006")).thenReturn(Optional.of(ch5006));
+        when(amiConnectionManager.getManagerConnection()).thenReturn(managerConnection);
+        when(managerConnection.sendAction(any(HangupAction.class))).thenReturn(new ManagerResponse());
+        ArgumentCaptor<HangupAction> captor = ArgumentCaptor.forClass(HangupAction.class);
+
+        mockMvc.perform(post("/api/hangup").param("extension", "5006"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.channel").value("PJSIP/5006-00000002"));
+
+        verify(managerConnection).sendAction(captor.capture());
+        assertEquals("PJSIP/5006-00000002", captor.getValue().getChannel());
+    }
+
+    @Test
+    void hangup_활성_채널이_없으면_success_false를_반환한다() throws Exception {
+        when(channelEventListener.findActiveChannelByExtension("5006")).thenReturn(Optional.empty());
+        when(recordingEventListener.getActiveAgentChannel("5006")).thenReturn(null);
+
+        mockMvc.perform(post("/api/hangup").param("extension", "5006"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("No active channel"));
     }
 }

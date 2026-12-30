@@ -13,7 +13,13 @@ import org.asteriskjava.manager.response.ManagerResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -23,10 +29,13 @@ public class RecordingEventListener implements ManagerEventListener {
     private final AmiConnectionManager amiConnectionManager;
     private final ExecutorService executorService = Executors.newCachedThreadPool();
 
-    @Value("${outbound.account}")
+    @Value("${outbound.account:}")
     private String agentAccount;
 
-    private volatile String activeAgentChannel = null;
+    @Value("${cti.extensions:}")
+    private String configuredExtensions;
+
+    private final ConcurrentHashMap<String, String> activeChannelsByExtension = new ConcurrentHashMap<>();
 
     public RecordingEventListener(AmiConnectionManager amiConnectionManager) {
         this.amiConnectionManager = amiConnectionManager;
@@ -54,8 +63,9 @@ public class RecordingEventListener implements ManagerEventListener {
             String channel = bridgeEvent.getChannel();
             log.debug("BridgeEnterEvent received for channel {}", channel);
 
-            if (channel != null && agentAccount != null && channel.contains(agentAccount)) {
-                activeAgentChannel = channel;
+            String extension = ChannelEventListener.extractExtension(channel);
+            if (extension != null && isManagedExtension(extension)) {
+                activeChannelsByExtension.put(extension, channel);
                 executorService.submit(() -> {
                     if (shouldRecord(channel)) {
                         startRecording(channel);
@@ -65,14 +75,46 @@ public class RecordingEventListener implements ManagerEventListener {
         } else if (event instanceof HangupEvent) {
             HangupEvent hangupEvent = (HangupEvent) event;
             String channel = hangupEvent.getChannel();
-            if (channel != null && channel.equals(activeAgentChannel)) {
-                activeAgentChannel = null;
+            String extension = ChannelEventListener.extractExtension(channel);
+            if (extension != null && channel != null) {
+                activeChannelsByExtension.remove(extension, channel);
             }
         }
     }
 
+    /** 기본 상담사 내선의 활성 채널을 반환합니다 (하위 호환 유지). */
     public String getActiveAgentChannel() {
-        return activeAgentChannel;
+        if (agentAccount != null && !agentAccount.isBlank()) {
+            return activeChannelsByExtension.get(agentAccount.trim());
+        }
+        return activeChannelsByExtension.values().stream().findFirst().orElse(null);
+    }
+
+    /** 지정한 내선의 활성 채널을 반환합니다. */
+    public String getActiveAgentChannel(String extension) {
+        if (extension == null || extension.isBlank()) {
+            return getActiveAgentChannel();
+        }
+        return activeChannelsByExtension.get(extension.trim());
+    }
+
+    /** 현재 추적 중인 내선별 활성 채널 스냅샷을 반환합니다. */
+    public Map<String, String> getActiveChannelsByExtension() {
+        return Collections.unmodifiableMap(activeChannelsByExtension);
+    }
+
+    private boolean isManagedExtension(String extension) {
+        Set<String> managed = new LinkedHashSet<>();
+        if (agentAccount != null && !agentAccount.isBlank()) {
+            managed.add(agentAccount.trim());
+        }
+        if (configuredExtensions != null && !configuredExtensions.isBlank()) {
+            Arrays.stream(configuredExtensions.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .forEach(managed::add);
+        }
+        return managed.contains(extension);
     }
 
     private boolean shouldRecord(String channel) {

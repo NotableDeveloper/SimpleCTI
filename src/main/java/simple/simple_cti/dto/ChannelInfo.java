@@ -69,6 +69,12 @@ public class ChannelInfo {
     /** 브리지 내 현재 채널 수 */
     private Integer bridgeNumChannels;
 
+    /** 보류(Hold) 상태 여부 */
+    private Boolean onHold;
+
+    /** 참여 중인 ConfBridge 회의실 ID */
+    private String conferenceRoom;
+
     // ==================== 종료 정보 ====================
 
     /** 종료 원인 코드 (Q.850 표준). 예: 16 = Normal Clearing */
@@ -81,7 +87,7 @@ public class ChannelInfo {
 
     /**
      * 이 DTO를 생성한 이벤트 타입.
-     * NewChannel / Hangup / BridgeEnter / BridgeLeave
+     * NewChannel / Hangup / BridgeEnter / BridgeLeave / Hold / Unhold / ConfbridgeJoin / ConfbridgeLeave
      */
     private String eventType;
 }

@@ -120,4 +120,24 @@ class OutboundCallCommandTest {
                 () -> outboundCallCommand.executeOriginate("01012345678", false));
         assertEquals("AMI connection is not established or connected.", exception.getMessage());
     }
+
+    @Test
+    void executeOriginate_agentExtension을_지정하면_해당_내선으로_OriginateAction을_구성한다() throws Exception {
+        when(managerConnection.getState()).thenReturn(ManagerConnectionState.CONNECTED);
+        when(managerConnection.sendAction(any(OriginateAction.class))).thenReturn(new ManagerResponse());
+        ArgumentCaptor<OriginateAction> captor = ArgumentCaptor.forClass(OriginateAction.class);
+
+        outboundCallCommand.executeOriginate("01012345678", false, "5006");
+
+        verify(managerConnection).sendAction(captor.capture());
+        assertEquals("SIP/5006", captor.getValue().getChannel());
+        assertEquals("5006", captor.getValue().getAccount());
+    }
+
+    @Test
+    void executeOriginate_유효하지_않은_agentExtension은_거부한다() {
+        assertThrows(IllegalArgumentException.class,
+                () -> outboundCallCommand.executeOriginate("01012345678", false, "5006&PJSIP/9999"));
+        verifyNoInteractions(managerConnection);
+    }
 }

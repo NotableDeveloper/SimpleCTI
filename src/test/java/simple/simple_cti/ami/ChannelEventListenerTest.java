@@ -308,6 +308,109 @@ class ChannelEventListenerTest {
     }
 
     // -------------------------------------------------------------------------
+    // 다중 내선 / 브리지 / 피어 조회 헬퍼
+    // -------------------------------------------------------------------------
+
+    @Test
+    void extractExtension_채널명에서_내선_식별자를_정확히_추출한다() {
+        assertEquals("5005", ChannelEventListener.extractExtension("PJSIP/5005-00000001"));
+        assertEquals("test-account", ChannelEventListener.extractExtension("SIP/test-account-1234"));
+        assertEquals("5099", ChannelEventListener.extractExtension("PJSIP/5099"));
+        assertNull(ChannelEventListener.extractExtension(null));
+        assertNull(ChannelEventListener.extractExtension("   "));
+    }
+
+    @Test
+    void findActiveChannelByExtension_다중_내선에서_지정_내선과_피어를_정확히_조회한다() {
+        ChannelInfo ch5005 = new ChannelInfo();
+        ch5005.setUniqueId("u-5005");
+        ch5005.setLinkedId("l-1");
+        ch5005.setChannel("PJSIP/5005-00000001");
+        ch5005.setCallerIdNum("5005");
+        ch5005.setChannelStateDesc("Up");
+        ch5005.setBridgeUniqueId("br-1");
+
+        ChannelInfo ch5006 = new ChannelInfo();
+        ch5006.setUniqueId("u-5006");
+        ch5006.setLinkedId("l-1");
+        ch5006.setChannel("PJSIP/5006-00000002");
+        ch5006.setCallerIdNum("5005"); // callerId가 5005여도 채널명 기준으로 5006으로 식별되어야 함
+        ch5006.setChannelStateDesc("Up");
+        ch5006.setBridgeUniqueId("br-1");
+
+        channelEventListener.getChannelMap().put(ch5005.getUniqueId(), ch5005);
+        channelEventListener.getChannelMap().put(ch5006.getUniqueId(), ch5006);
+
+        assertEquals("u-5005", channelEventListener.findActiveChannelByExtension("5005").orElseThrow().getUniqueId());
+        assertEquals("u-5006", channelEventListener.findActiveChannelByExtension("5006").orElseThrow().getUniqueId());
+        assertTrue(channelEventListener.findActiveChannelByExtension("5099").isEmpty());
+        assertEquals(2, channelEventListener.findChannelsByBridgeId("br-1").size());
+        assertEquals("u-5006", channelEventListener.findPeerChannel(ch5005).orElseThrow().getUniqueId());
+        assertEquals("u-5005", channelEventListener.findPeerChannel(ch5006).orElseThrow().getUniqueId());
+    }
+
+    @Test
+    void onManagerEvent_Hold와_Unhold_수신시_onHold_상태를_갱신하고_SSE로_전송한다() {
+        channelEventListener.onManagerEvent(buildNewChannelEvent("u-hold", "l-hold", "PJSIP/5005-0001"));
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(any(ChannelInfo.class));
+        reset(channelMonitorService);
+
+        org.asteriskjava.manager.event.HoldEvent holdEvent = new org.asteriskjava.manager.event.HoldEvent(this);
+        holdEvent.setUniqueId("u-hold");
+        holdEvent.setChannel("PJSIP/5005-0001");
+        holdEvent.setMusicClass("default");
+        ArgumentCaptor<ChannelInfo> holdCaptor = ArgumentCaptor.forClass(ChannelInfo.class);
+
+        channelEventListener.onManagerEvent(holdEvent);
+
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(holdCaptor.capture());
+        assertEquals(Boolean.TRUE, holdCaptor.getValue().getOnHold());
+        assertEquals("Hold", holdCaptor.getValue().getEventType());
+        reset(channelMonitorService);
+
+        org.asteriskjava.manager.event.UnholdEvent unholdEvent = new org.asteriskjava.manager.event.UnholdEvent(this);
+        unholdEvent.setUniqueId("u-hold");
+        unholdEvent.setChannel("PJSIP/5005-0001");
+        ArgumentCaptor<ChannelInfo> unholdCaptor = ArgumentCaptor.forClass(ChannelInfo.class);
+
+        channelEventListener.onManagerEvent(unholdEvent);
+
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(unholdCaptor.capture());
+        assertEquals(Boolean.FALSE, unholdCaptor.getValue().getOnHold());
+        assertEquals("Unhold", unholdCaptor.getValue().getEventType());
+    }
+
+    @Test
+    void onManagerEvent_ConfbridgeJoin과_Leave_수신시_conferenceRoom을_갱신한다() {
+        org.asteriskjava.manager.event.ConfbridgeJoinEvent joinEvent = new org.asteriskjava.manager.event.ConfbridgeJoinEvent(this);
+        joinEvent.setUniqueId("u-conf");
+        joinEvent.setLinkedId("l-conf");
+        joinEvent.setChannel("PJSIP/5005-0001");
+        joinEvent.setConference("conf-5005-1234");
+        joinEvent.setBridgeUniqueId("br-conf-1");
+        ArgumentCaptor<ChannelInfo> joinCaptor = ArgumentCaptor.forClass(ChannelInfo.class);
+
+        channelEventListener.onManagerEvent(joinEvent);
+
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(joinCaptor.capture());
+        assertEquals("conf-5005-1234", joinCaptor.getValue().getConferenceRoom());
+        assertEquals(1, channelEventListener.findChannelsByConferenceRoom("conf-5005-1234").size());
+        reset(channelMonitorService);
+
+        org.asteriskjava.manager.event.ConfbridgeLeaveEvent leaveEvent = new org.asteriskjava.manager.event.ConfbridgeLeaveEvent(this);
+        leaveEvent.setUniqueId("u-conf");
+        leaveEvent.setChannel("PJSIP/5005-0001");
+        leaveEvent.setConference("conf-5005-1234");
+        ArgumentCaptor<ChannelInfo> leaveCaptor = ArgumentCaptor.forClass(ChannelInfo.class);
+
+        channelEventListener.onManagerEvent(leaveEvent);
+
+        verify(channelMonitorService, timeout(1000)).pushChannelUpdate(leaveCaptor.capture());
+        assertNull(leaveCaptor.getValue().getConferenceRoom());
+        assertEquals(0, channelEventListener.findChannelsByConferenceRoom("conf-5005-1234").size());
+    }
+
+    // -------------------------------------------------------------------------
     // Helper
     // -------------------------------------------------------------------------
 

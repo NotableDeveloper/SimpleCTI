@@ -144,6 +144,32 @@ class RecordingEventListenerTest {
         verify(managerConnection, never()).sendAction(isA(MixMonitorAction.class));
     }
 
+    @Test
+    void onManagerEvent_다중_내선_채널을_독립적으로_추적하고_종료시_해당_내선만_제거한다() throws Exception {
+        ReflectionTestUtils.setField(listener, "agentAccount", "5005");
+        ReflectionTestUtils.setField(listener, "configuredExtensions", "5005,5006,5099");
+
+        ManagerResponse varResponse = mock(ManagerResponse.class);
+        when(varResponse.getAttribute("Value")).thenReturn("true");
+        when(managerConnection.sendAction(isA(GetVarAction.class))).thenReturn(varResponse);
+        when(managerConnection.sendAction(isA(MixMonitorAction.class))).thenReturn(new ManagerResponse());
+
+        listener.onManagerEvent(bridgeEnterEvent("PJSIP/5005-0001"));
+        listener.onManagerEvent(bridgeEnterEvent("PJSIP/5006-0002"));
+
+        verify(managerConnection, timeout(1000).times(2)).sendAction(isA(MixMonitorAction.class));
+        org.junit.jupiter.api.Assertions.assertEquals("PJSIP/5005-0001", listener.getActiveAgentChannel("5005"));
+        org.junit.jupiter.api.Assertions.assertEquals("PJSIP/5006-0002", listener.getActiveAgentChannel("5006"));
+        org.junit.jupiter.api.Assertions.assertEquals("PJSIP/5005-0001", listener.getActiveAgentChannel());
+
+        org.asteriskjava.manager.event.HangupEvent hangup5006 = mock(org.asteriskjava.manager.event.HangupEvent.class);
+        when(hangup5006.getChannel()).thenReturn("PJSIP/5006-0002");
+        listener.onManagerEvent(hangup5006);
+
+        org.junit.jupiter.api.Assertions.assertEquals("PJSIP/5005-0001", listener.getActiveAgentChannel("5005"));
+        org.junit.jupiter.api.Assertions.assertNull(listener.getActiveAgentChannel("5006"));
+    }
+
     // -------------------------------------------------------------------------
     // Helper
     // -------------------------------------------------------------------------

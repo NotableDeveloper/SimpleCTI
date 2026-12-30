@@ -13,7 +13,9 @@ outbound.channel=PJSIP/
 outbound.gateway=@GATEWAY
 outbound.context=outbound_sample
 outbound.main_number=0XXXXXXXXXX
-outbound.account=XXXX
+outbound.account=5005
+cti.extensions=5005,5006,5099
+cti.supervisor-extensions=5099
 
 # Recording & SFTP
 recording.base-path=/var/spool/asterisk/monitor/
