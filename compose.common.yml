@@ -6,6 +6,7 @@ services:
       - ./asterisk/etc/pjsip.conf:/etc/asterisk/simple-pjsip.conf:ro
       - ./asterisk/etc/http.conf:/etc/asterisk/http.conf:ro
       - ./asterisk/etc/cdr_manager.conf:/etc/asterisk/cdr_manager.conf:ro
+      - ./asterisk/etc/confbridge.conf:/etc/asterisk/confbridge.conf:ro
       - asterisk_recordings:/var/spool/asterisk/monitor
     post_start:
       - command: mkdir -p /var/log/asterisk/cdr-csv
@@ -20,6 +21,8 @@ services:
       ASTERISK_HOST: asterisk
       SFTP_HOST: sftp-server
       SPRING_DATASOURCE_URL: jdbc:mariadb://mariadb:3306/simple_cti
+      CTI_EXTENSIONS: 5005,5006,5099
+      CTI_SUPERVISOR_EXTENSIONS: "5099"
     depends_on:
       asterisk:
         condition: service_healthy
