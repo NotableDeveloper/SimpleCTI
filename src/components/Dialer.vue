@@ -12,7 +12,23 @@
           </div>
           <div class="sip-label-group">
             <span class="sip-label">SIP 계정 {{ modeLabel }}</span>
-            <span class="sip-ext">{{ sipConfig.uri ? sipConfig.uri.split('@')[0].replace('sip:', '') : '--' }}</span>
+            <div class="sip-ext-row">
+              <select
+                class="sip-ext-select"
+                aria-label="SIP 내선 선택"
+                :value="activeExtension"
+                :disabled="isInProgress"
+                @change="handleExtensionChange($event.target.value)"
+              >
+                <option
+                  v-for="item in availableExtensions"
+                  :key="item.extension"
+                  :value="item.extension"
+                >
+                  {{ item.extension }} · {{ item.role === 'SUPERVISOR' ? '관리자' : '상담사' }}
+                </option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -63,7 +79,7 @@
       </div>
 
       <!-- 인라인 수신 전화 카드 (window.confirm 대체) -->
-      <div v-if="incomingInvitation" class="incoming-call-banner" role="alertdialog" aria-label="수신 전화 알림">
+      <div v-if="incomingInvitation && !inbound" class="incoming-call-banner" role="alertdialog" aria-label="수신 전화 알림">
         <div class="incoming-call-info">
           <span class="badge-dot pulse incoming-dot" aria-hidden="true"></span>
           <span class="incoming-label">수신 전화</span>
@@ -80,8 +96,42 @@
       </div>
     </div>
 
+    <div v-if="audioPlaybackBlocked" class="sip-alert-banner" role="alert">
+      <span>브라우저가 상대방 음성 재생을 차단했습니다.</span>
+      <button type="button" class="sip-reconnect-btn" @click="resumeRemoteAudio">음성 재생</button>
+    </div>
+
     <!-- 3단 레이아웃: 다이얼러(왼쪽) + 채널 모니터(중간) + SIP 로그(오른쪽) -->
-    <div class="dual-layout">
+    <InboundCallPanel v-if="inbound"
+      :status="callStatus" :caller="remoteCaller" :elapsed="formattedElapsed()"
+      :extension="activeExtension" :muted="isMuted" :pending="isAnswering"
+      @accept="acceptIncomingCall" @reject="rejectIncomingCall"
+      @hangup="hangup" @mute="toggleMute">
+      <template #controls>
+        <CallControlPanel
+          v-if="callStatus === CALL_STATUS.IN_CALL"
+          :activeExtension="activeExtension"
+          :availableExtensions="availableExtensions"
+          :isOnHold="isOnHold"
+          :isHoldPending="isHoldPending"
+          :consultStatus="consultStatus"
+          :consultTarget="consultTarget"
+          :conferenceRoom="conferenceRoom"
+          :monitorConferenceRoom="monitorConferenceRoom"
+          :conferenceParticipants="conferenceParticipants"
+          :isCallControlBusy="isCallControlBusy"
+          @toggle-hold="toggleHold"
+          @start-transfer="startAttendedTransfer"
+          @complete-transfer="completeAttendedTransfer"
+          @cancel-transfer="cancelAttendedTransfer"
+          @start-conference="startConference"
+          @merge-conference="mergeToConference"
+          @kick-participant="handleKickParticipant"
+        />
+      </template>
+    </InboundCallPanel>
+
+    <div v-show="!inbound" class="dual-layout">
 
       <!-- ===== 왼쪽: 다이얼러 카드 ===== -->
       <section class="dialer-card" aria-label="수동 발신 다이얼러">
@@ -110,12 +160,34 @@
           @hangup="hangup"
           @toggle-mute="toggleMute"
         />
+
+        <CallControlPanel
+          v-if="callStatus === CALL_STATUS.IN_CALL"
+          :activeExtension="activeExtension"
+          :availableExtensions="availableExtensions"
+          :isOnHold="isOnHold"
+          :isHoldPending="isHoldPending"
+          :consultStatus="consultStatus"
+          :consultTarget="consultTarget"
+          :conferenceRoom="conferenceRoom"
+          :monitorConferenceRoom="monitorConferenceRoom"
+          :conferenceParticipants="conferenceParticipants"
+          :isCallControlBusy="isCallControlBusy"
+          @toggle-hold="toggleHold"
+          @start-transfer="startAttendedTransfer"
+          @complete-transfer="completeAttendedTransfer"
+          @cancel-transfer="cancelAttendedTransfer"
+          @start-conference="startConference"
+          @merge-conference="mergeToConference"
+          @kick-participant="handleKickParticipant"
+        />
       </section>
 
       <!-- ===== 중간: 채널 모니터 패널 ===== -->
       <ChannelMonitorPanel
-        :agent-account="agentAccount"
+        :agent-account="activeExtension"
         :call-status="callStatus"
+        @conference-update="handleConferenceUpdate"
       />
 
       <!-- ===== 오른쪽: SIP 로그 패널 ===== -->
@@ -130,6 +202,8 @@
 </template>
 
 <script>
+import InboundCallPanel from './dialer/InboundCallPanel.vue';
+import CallControlPanel from './dialer/CallControlPanel.vue';
 import { ref } from 'vue';
 import { useSip, CALL_STATUS } from '@/composables/useSip';
 import SipLogPanel from './dialer/SipLogPanel.vue';
@@ -141,7 +215,8 @@ import ChannelMonitorPanel from './dialer/ChannelMonitorPanel.vue';
 export default {
   name: 'DialerPage',
   emits: ['back', 'call-state-change'],
-  components: { SipLogPanel, DialerDisplay, DialerKeypad, DialerActions, ChannelMonitorPanel },
+  props: { inbound: { type: Boolean, default: false } },
+  components: { InboundCallPanel, CallControlPanel, SipLogPanel, DialerDisplay, DialerKeypad, DialerActions, ChannelMonitorPanel },
   setup() {
     const sipLogPanel = ref(null);
     const logConnector = (level, category, label, content) => {
@@ -157,11 +232,11 @@ export default {
     const mode = this.sipConfig.ctiMode;
     const modeLabels = {
       develop: '· 개발용 모의 발신',
-      pstn: '· PSTN 실발신 (9 + 국내번호)'
+      pstn: '· PSTN'
     };
     const dialHints = {
-      develop: '개발 모드: 내선 또는 테스트 번호 입력 후 Enter',
-      pstn: 'PSTN 모드: 9 + 국내 전화번호 입력 후 Enter'
+      develop: '개발 모드: 내선(5005·5006·5099) 또는 테스트 번호 입력 후 Enter',
+      pstn: 'PSTN 모드: 내선(5XXX) 또는 9 + 국내 전화번호 입력 후 Enter'
     };
     return {
       modeLabel: modeLabels[mode] || '',
@@ -169,11 +244,15 @@ export default {
       targetNumber: '',
       recordingEnabled: false,
       recentNumbers: [],
-      agentAccount: this.sipConfig.agentAccount
+      monitorConferenceRoom: '',
+      conferenceParticipants: []
     };
   },
   watch: {
     callStatus() {
+      this.emitCallState();
+    },
+    activeExtension() {
       this.emitCallState();
     },
     elapsedSeconds() {
@@ -186,11 +265,23 @@ export default {
   methods: {
     emitCallState() {
       this.$emit('call-state-change', {
+        extension: this.activeExtension,
         isInProgress: this.isInProgress,
+        isIncoming: Boolean(this.remoteCaller),
         callStatus: this.callStatus,
-        targetNumber: this.targetNumber,
+        targetNumber: this.remoteCaller || this.targetNumber,
         elapsedSeconds: this.elapsedSeconds
       });
+    },
+    async handleExtensionChange(ext) {
+      await this.switchExtension(ext);
+    },
+    handleConferenceUpdate({ room, participants }) {
+      this.monitorConferenceRoom = room || '';
+      this.conferenceParticipants = participants || [];
+    },
+    async handleKickParticipant({ channel, roomId }) {
+      await this.kickConferenceParticipant(channel, roomId);
     },
     appendDigit(digit) {
       if (this.targetNumber.length >= 20) return;
@@ -219,6 +310,7 @@ export default {
     }
   },
   mounted() {
+    this.loadExtensions();
     this.initSip();
     this.emitCallState();
   },
@@ -303,12 +395,34 @@ export default {
   font-weight: 600;
 }
 
-.sip-ext {
-  font-size: 13.5px;
-  font-weight: 700;
+.sip-ext-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.sip-ext-select {
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
   color: var(--color-text-primary);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sip-ext-select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.sip-ext-select:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .sip-reconnect-btn {

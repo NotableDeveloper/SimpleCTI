@@ -45,7 +45,10 @@
 
       <!-- [1] 고객 채널 카드 (TOP) -->
       <div class="channel-card customer-card" :class="getCardClass(customerChannel)">
-        <div class="role-tag role-customer">고객 (External)</div>
+        <div class="role-tag role-customer">
+          고객 (External)
+          <span v-if="customerChannel?.onHold" class="hold-pill">HOLD</span>
+        </div>
         <div v-if="customerChannel" class="card-inner">
           <div class="main-info">
             <span class="number">{{ customerChannel.callerIdNum || '-' }}</span>
@@ -74,13 +77,17 @@
             <circle cx="12" cy="12" r="2.5"/>
           </svg>
         </div>
-        <span v-if="isBridged" class="v-bridge-label">BRIDGED</span>
+        <span v-if="activeConferenceRoom" class="v-bridge-label">CONF ({{ conferenceParticipants.length }})</span>
+        <span v-else-if="isBridged" class="v-bridge-label">BRIDGED</span>
         <div class="v-line"></div>
       </div>
 
       <!-- [3] 상담사 채널 카드 (BOTTOM) -->
       <div class="channel-card agent-card" :class="getCardClass(agentChannel)">
-        <div class="role-tag role-agent">상담사 (Agent)</div>
+        <div class="role-tag role-agent">
+          상담사 (Agent)
+          <span v-if="agentChannel?.onHold" class="hold-pill">HOLD</span>
+        </div>
         <div v-if="agentChannel" class="card-inner">
           <div class="main-info">
             <span class="number">{{ agentChannel.callerIdNum || '-' }}</span>
@@ -107,6 +114,10 @@
         <span class="footer-label" title="상담사와 고객 채널이 음성으로 연결된 브리지 고유 식별자">Bridge ID</span>
         <span class="footer-value">{{ agentChannel?.bridgeUniqueId || customerChannel?.bridgeUniqueId }}</span>
       </div>
+      <div v-if="activeConferenceRoom" class="footer-row">
+        <span class="footer-label">ConfBridge</span>
+        <span class="footer-value">{{ activeConferenceRoom }} ({{ conferenceParticipants.length }}명)</span>
+      </div>
     </div>
 
   </section>
@@ -114,17 +125,19 @@
 
 <script setup>
 // 1. 외부 라이브러리 import
-import { onMounted, onUnmounted } from 'vue';
+import { onMounted, onUnmounted, watch } from 'vue';
 
 // 2. 내부 모듈 import
 import { useChannelMonitor } from '@/composables/useChannelMonitor';
 import { CALL_STATUS } from '@/composables/useSip';
 
-// 3. defineProps
+// 3. defineProps / defineEmits
 const props = defineProps({
   agentAccount: { type: String, default: '5005' },
   callStatus:   { type: String, default: CALL_STATUS.IDLE }
 });
+
+const emit = defineEmits(['conference-update']);
 
 // 4. composable 호출
 const {
@@ -133,13 +146,19 @@ const {
   agentChannel,
   customerChannel,
   isBridged,
+  activeConferenceRoom,
+  conferenceParticipants,
   connectSse,
   disconnectSse,
   reconnectSse,
   clearChannels,
   getStateLabel,
   getStateClass,
-} = useChannelMonitor(props.agentAccount);
+} = useChannelMonitor(() => props.agentAccount);
+
+watch([activeConferenceRoom, conferenceParticipants], ([room, participants]) => {
+  emit('conference-update', { room, participants });
+}, { immediate: true });
 
 // 7. 일반 함수
 function getCardClass(channel) {
@@ -518,5 +537,17 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.hold-pill {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-border);
+  color: var(--color-warning-ink);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
 }
 </style>

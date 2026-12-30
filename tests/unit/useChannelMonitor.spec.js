@@ -145,4 +145,64 @@ describe('useChannelMonitor', () => {
 
     wrapper.unmount()
   })
+
+  it('다중 내선 동시 통화 시 현재 내선 채널만 격리 표시하고 내선 변경에 반응한다', async () => {
+    const { ref } = await import('vue')
+    const extRef = ref('5005')
+    const { wrapper, api } = mountMonitor(extRef)
+    api.connectSse()
+    const es = MockEventSource.instances[0]
+
+    es.emit('channel-update', JSON.stringify({
+      uniqueId: 'u-5005',
+      linkedId: 'link-a',
+      channel: 'PJSIP/5005-0001',
+      callerIdNum: '5005',
+      channelStateDesc: 'Up',
+      bridgeUniqueId: 'br-a',
+      eventType: 'BridgeEnter',
+    }))
+    es.emit('channel-update', JSON.stringify({
+      uniqueId: 'u-cust-a',
+      linkedId: 'link-a',
+      channel: 'PJSIP/GATEWAY-0002',
+      callerIdNum: '01011112222',
+      channelStateDesc: 'Up',
+      bridgeUniqueId: 'br-a',
+      eventType: 'BridgeEnter',
+    }))
+    es.emit('channel-update', JSON.stringify({
+      uniqueId: 'u-5006',
+      linkedId: 'link-b',
+      channel: 'PJSIP/5006-0003',
+      callerIdNum: '5006',
+      channelStateDesc: 'Up',
+      bridgeUniqueId: 'br-b',
+      eventType: 'BridgeEnter',
+    }))
+    es.emit('channel-update', JSON.stringify({
+      uniqueId: 'u-cust-b',
+      linkedId: 'link-b',
+      channel: 'PJSIP/GATEWAY-0004',
+      callerIdNum: '01033334444',
+      channelStateDesc: 'Up',
+      bridgeUniqueId: 'br-b',
+      eventType: 'BridgeEnter',
+    }))
+
+    expect(api.agentChannel.value?.uniqueId).toBe('u-5005')
+    expect(api.customerChannel.value?.callerIdNum).toBe('01011112222')
+    expect(api.allActiveCalls.value).toHaveLength(2)
+
+    extRef.value = '5006'
+    expect(api.agentChannel.value?.uniqueId).toBe('u-5006')
+    expect(api.customerChannel.value?.callerIdNum).toBe('01033334444')
+
+    extRef.value = '5099'
+    expect(api.agentChannel.value).toBeNull()
+    expect(api.customerChannel.value).toBeNull()
+    expect(api.isBridged.value).toBe(false)
+
+    wrapper.unmount()
+  })
 })

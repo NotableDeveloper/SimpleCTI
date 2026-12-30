@@ -63,6 +63,14 @@
             ></span>
           </button>
 
+          <button type="button" class="folder-tab"
+            :class="{ active: currentView === 'inbound' }"
+            :aria-current="currentView === 'inbound' ? 'page' : undefined"
+            @click="navigateTo('inbound')">
+            <span class="tab-label">인바운드</span>
+            <span v-if="activeCall.callStatus === 'Ringing'" class="nav-live-dot" aria-label="수신 전화"></span>
+          </button>
+
           <button
             type="button"
             class="folder-tab"
@@ -99,7 +107,7 @@
       <div class="status-ribbon">
         <!-- 타 뷰 탐색 중 활성 통화 미니 배너 -->
         <div
-          v-if="activeCall.isInProgress && currentView !== 'dial'"
+          v-if="activeCall.isInProgress && currentView !== activeCallView"
           class="active-call-pill"
           role="status"
           aria-live="polite"
@@ -110,9 +118,9 @@
           <button
             type="button"
             class="active-call-return"
-            @click="navigateTo('dial')"
+            @click="navigateTo(activeCallView)"
           >
-            다이얼러로
+            통화 화면으로
           </button>
           <button
             type="button"
@@ -151,11 +159,11 @@
           type="button"
           class="ribbon-plate"
           :class="sipRibbonClass"
-          :title="`WebRTC SIP 상태: ${sipRibbonLabel}`"
+          :title="`WebRTC SIP 상태: ${activeCall.extension ? activeCall.extension + ' ' : ''}${sipRibbonLabel}`"
           @click="navigateTo('dial')"
         >
           <span class="badge-dot" :class="{ pulse: activeCall.isInProgress }" aria-hidden="true"></span>
-          <span>SIP {{ sipRibbonLabel }}</span>
+          <span>SIP {{ activeCall.extension ? `${activeCall.extension} ` : '' }}{{ sipRibbonLabel }}</span>
         </button>
 
         <!-- 다이얼러 뷰: 대시보드 복귀 / 기타 뷰: 현재 뷰 새로고침 -->
@@ -222,9 +230,10 @@
         />
 
         <!-- 수동 콜(Dialer) 뷰: 최초 진입 후 v-show로 유지하여 통화·SIP 로그 보존 -->
-        <div v-if="dialMounted" v-show="currentView === 'dial'" class="sheet-view sheet-view--dialer">
+        <div v-if="dialMounted" v-show="['dial', 'inbound'].includes(currentView)" class="sheet-view sheet-view--dialer">
           <Dialer
             ref="dialerView"
+            :inbound="currentView === 'inbound'"
             @back="navigateTo('status')"
             @call-state-change="handleCallStateChange"
           />
@@ -271,6 +280,7 @@ export default {
       isHealthLoading: true,
       isViewRefreshing: false,
       activeCall: {
+        extension: '',
         isInProgress: false,
         callStatus: CALL_STATUS.IDLE,
         targetNumber: '',
@@ -289,20 +299,27 @@ export default {
     }
   },
   mounted() {
+    this.syncViewFromHash();
+    window.addEventListener('hashchange', this.syncViewFromHash);
     this.checkHealth();
     // 30초마다 헬스 체크 반복
     this.refreshInterval = setInterval(this.checkHealth, 30000);
   },
   beforeUnmount() {
+    window.removeEventListener('hashchange', this.syncViewFromHash);
     if (this.refreshInterval) {
       clearInterval(this.refreshInterval);
     }
   },
   computed: {
+    activeCallView() {
+      return this.activeCall.isIncoming ? 'inbound' : 'dial';
+    },
     topbarTitle() {
       const titles = {
         status: '시스템 운영 대시보드',
         dial: '수동 콜 워크스페이스',
+        inbound: '인바운드 수신',
         recordings: '녹음 파일 관리',
         cdr: '통화 이력 (CDR)'
       };
@@ -312,6 +329,7 @@ export default {
       const subtitles = {
         status: '발신·모니터링·이력 빠른 진입 및 백엔드·PBX 연결 상태',
         dial: 'WebRTC 발신 · Asterisk AMI 채널 모니터 · 실시간 SIP 시그널링',
+        inbound: '걸려온 전화를 확인하고 브라우저에서 응답하세요',
         recordings: '서버 통화 녹음 WAV 검색 · 인라인 재생 · 일괄 다운로드',
         cdr: 'MariaDB 통화 이력 필터 조회 · 통화시간 및 녹음 확인'
       };
@@ -320,6 +338,7 @@ export default {
     viewMetaLabel() {
       const labels = {
         dial: 'WebRTC · SSE 실시간 연동',
+        inbound: '수신 대기 · 응답 · 통화 종료',
         recordings: '서버 WAV 보관함',
         cdr: 'MariaDB 통화 원장'
       };
@@ -379,7 +398,8 @@ export default {
     sipRibbonLabel() {
       const s = this.activeCall.callStatus;
       if (s === CALL_STATUS.IN_CALL) return '통화 중';
-      if (s === CALL_STATUS.DIALING || s === CALL_STATUS.RINGING) return '연결 중';
+      if (s === CALL_STATUS.RINGING) return '수신 중';
+      if (s === CALL_STATUS.DIALING) return '연결 중';
       if (s === CALL_STATUS.REGISTERING) return '등록 중';
       if (s === CALL_STATUS.REGISTERED) return '연결됨';
       return '대기';
@@ -387,12 +407,20 @@ export default {
   },
   methods: {
     navigateTo(view) {
-      if (view === 'dial') {
+      if (!['status', 'dial', 'inbound', 'recordings', 'cdr'].includes(view)) return;
+      if (view === 'dial' || view === 'inbound') {
         this.dialMounted = true;
       }
       this.currentView = view;
+      if (window.location.hash !== `#${view}`) window.location.hash = view;
+    },
+    syncViewFromHash() {
+      this.navigateTo(window.location.hash.slice(1) || 'status');
     },
     handleCallStateChange(state) {
+      if (state.callStatus === CALL_STATUS.RINGING && this.activeCall.callStatus !== CALL_STATUS.RINGING) {
+        this.navigateTo('inbound');
+      }
       this.activeCall = { ...this.activeCall, ...state };
     },
     hangupActiveCall() {
